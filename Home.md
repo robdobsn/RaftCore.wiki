@@ -10,6 +10,7 @@ The main ideas behind Raft are as follows:
 * To handle connectivity over WiFi, BLE and serial interfaces consistently and reliably
 * To build the basic idea of Arduino setup() and loop() programming into a more capable framework
 * To provide a means for abstraction of the top-level elements of the application
+* Where possible to re-use well known technologies like JSON and REST
 
 [JSON Handling](JSON)
 
