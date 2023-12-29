@@ -16,10 +16,10 @@ For example in the following JSON string:
   "a":{
 
     "b":{
-      ``"c":1234``
-    ``}``
-  ``}``
-``}```
+      "c":1234
+    }
+  }
+}`
 
 The value 1234 can be accessed using the JSON path "a/b/c"
 
