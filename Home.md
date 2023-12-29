@@ -12,9 +12,7 @@ A JSON path is a series of one or more JSON keys separated by forward-slash (/) 
 For example in the following JSON string:
 
 `{
-
   "a":{
-
     "b":{
       "c":1234
     }
