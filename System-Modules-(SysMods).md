@@ -1,4 +1,5 @@
 > SysMods are the top-level objects in a Raft-based application.
+
 The Raft library manages SysMods directly and oversees configuration and servicing.
 SysMods are generally statically constructed - i.e. they are constructed outside any C++ program scope - so they exist for the entire lifetime of the application.
 SysMods are configured through JSON strings, references to which are passed into the constructor of the SysMod.
