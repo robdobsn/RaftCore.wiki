@@ -1,6 +1,8 @@
 > Raft makes extensive use of JSON for configuration and message passing
 
-Raft provides a basic JSON parsing wrapper class called JSONParams and uses JSON extensively for configuration and message passing. Under the hood JSONParams uses jsmn, a small and fast JSON parsing library. Parse results are (optionally) cached by an object of JSONParams type. Very limited capabilities are provided for generating JSON documents - including the conversion of a vector of name+value pairs into a JSON document.
+Raft provides a basic JSON parsing wrapper class called RaftJson and uses JSON extensively for configuration and message passing. Under the hood RaftJson does JSON parsing on-the-fly and has zero memory overhead. 
+
+RaftJson is almost entirely focused on efficiently extracting values from JSON documents. Only limited capabilities are provided for generating JSON documents - such as conversion of a vector of name+value pairs into a JSON document.
 
 ## JSON Paths
 
