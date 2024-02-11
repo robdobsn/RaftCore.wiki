@@ -10,11 +10,11 @@ Raft:
 
 * Is a framework to build both simple and complex applications with relative ease
 * Has modules (called System Modules or SysMods) for many common app requirements like:
-** managing WiFi and BLE networking
-** web-server for files and REST APIs
-** web-socket and MQTT communication
-** JSON-based configuration
-** I2C bus management
+    * managing WiFi and BLE networking
+    * web-server for files and REST APIs
+    * web-socket and MQTT communication
+    * JSON-based configuration
+    * I2C bus management
 * Uses JSON to configure SysMods and hardware interfaces
 * Provides consistent RPC and publish/subscribe communications over WiFi (websocket and REST API), BLE and serial interfaces
 * Builds on the Arduino setup() and loop() programming convention in a more capable and consistent framework
