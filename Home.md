@@ -1,7 +1,9 @@
 # Raft Core
-> Raft is an opinionated operating environment for the Espressif ESP32 family
+
+Raft is an opinionated operating environment for the Espressif ESP32 family
 
 Raft helps you build robust and capable ESP32 family applications with advanced features without a lot of hassle.
+
 Raft currently supports: ESP32, ESP32S3 and ESP32C3
 
 Raft:
@@ -25,6 +27,7 @@ You will be asked a series of questions including the name of your app, target c
 
 After execution you will have a folder structure like this:
 
+```
 ├───components
 │   └───MySysMod
 ├───main
@@ -33,6 +36,7 @@ After execution you will have a folder structure like this:
     │   ├───FSImage
     │   └───WebUI
     └───SysTypeMain
+```
 
 In a raft application the main app funcitonality is built in the components folder. MySysMod (the name was chosen when using "raft new") contains the application in this example. Inside this folder the MySysMod.cpp looks like this:
 
