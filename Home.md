@@ -9,11 +9,16 @@ Raft currently supports: ESP32, ESP32S3 and ESP32C3
 Raft:
 
 * Is a framework to build both simple and complex applications with relative ease
-* Has modules (called System Modules or SysMods) for many common app requirements like networking, BLE support, MQTT, configuration, I2C bus management, etc
+* Has modules (called System Modules or SysMods) for many common app requirements like:
+** managing WiFi and BLE networking
+** web-server for files and REST APIs
+** web-socket and MQTT communication
+** JSON-based configuration
+** I2C bus management
 * Uses JSON to configure SysMods and hardware interfaces
 * Provides consistent RPC and publish/subscribe communications over WiFi (websocket and REST API), BLE and serial interfaces
 * Builds on the Arduino setup() and loop() programming convention in a more capable and consistent framework
-* Re-uses and builds upon well known technologies like JSON, REST, MQTT, REST and I2C
+* Re-uses and builds upon well known technologies like JSON, REST, MQTT, WebServer, REST and I2C
 
 ## Quick Start
 
@@ -38,25 +43,9 @@ After execution you will have a folder structure like this:
     └───SysTypeMain
 ```
 
-In a raft application the main app funcitonality is built in the components folder. MySysMod (the name was chosen when using "raft new") contains the application in this example. Inside this folder the MySysMod.cpp looks like this:
+In a raft application the main app funcitonality is built in the components folder. MySysMod (the name was chosen when using "raft new") contains the application in this example. Inside this folder the file MySysMod.cpp contains this code:
 
 ```
-#include "MySysMod.h"
-#include "RaftUtils.h"
-
-MySysMod::MySysMod(const char *pModuleName, RaftJsonIF& sysConfig)
-    : RaftSysMod(pModuleName, sysConfig)
-{
-    // This code is executed when the system module is created
-    // ...
-}
-
-MySysMod::~MySysMod()
-{
-    // This code is executed when the system module is destroyed
-    // ...
-}
-
 void MySysMod::setup()
 {
     // Code to setup your app - like Arduino setup()
@@ -68,8 +57,17 @@ void MySysMod::loop()
 }
 ```
 
+This should be reasonably familiar to anyone who has programmed an Arduino. However this is no ordinary Arduino program:
+
+- app initialisation including WiFi and Bluetooth Low-Energy connectivity, WebServer, etc are all taken care of
+- the setup function has access to a powerful JSON-based configuration system
+- REST API endpoints can be registered by any SysMod and there harness sophisticated communications functionlity over WiFi, BLE, ethernet and serial connections
+- multiple SysMods can be added to split-up application functionality while providing for inter SysMod communication
+
 ## Further Information
 
 [System Modules (SysMods)](System-Modules)
+
 [JSON Handling](JSON)
+
 [Configuration](Configuration)
