@@ -22,7 +22,7 @@ Raft:
 
 ## Quick Start
 
-To get started quickly, install the raft executable from the latest release folder. This is an executable program which generates all the configuration and build files you need to create a raft application.
+To get started quickly, install the raft executable from the [https://github.com/robdobsn/RaftCLI](RaftCLI project). The raft CLI (command-line interface) is an executable program which generates all the configuration and build files you need to create a raft application (as well as providing serial monitoring).
 
 ```
 $> raft new .
