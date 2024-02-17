@@ -1,6 +1,6 @@
-# Raft Core
+# Raft
 
-Raft is an opinionated operating environment for the Espressif ESP32 family
+Raft is an opinionated app framework for the Espressif ESP32 family
 
 Raft helps you build robust and capable ESP32 family applications with advanced features without a lot of hassle.
 
