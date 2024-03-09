@@ -9,7 +9,7 @@ Raft currently supports: ESP32, ESP32S3 and ESP32C3
 Raft:
 
 * Is a framework to build both simple and complex applications with relative ease
-* Has modules (called System Modules or SysMods) for many common app requirements like:
+* Has SysMods (System Modules) for many common app requirements like:
     * managing WiFi and BLE networking
     * web-server for files and REST APIs
     * web-socket and MQTT communication
@@ -66,7 +66,7 @@ This should be reasonably familiar to anyone who has programmed an Arduino. Howe
 
 ## Further Information
 
-[System Modules (SysMods)](System-Modules)
+[SysMods (System Modules)](SysMods)
 
 [JSON Handling](JSON)
 

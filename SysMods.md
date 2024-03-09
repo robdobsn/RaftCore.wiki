@@ -1,6 +1,14 @@
-> SysMods are the top-level objects in a Raft-based application.
+> SysMods are the top-level objects in a Raft application
 
-The Raft library manages SysMods directly and oversees configuration and servicing.
+A set of standard SysMods are provided (in the RaftSysMods repo) to provide functions including:
+* networking (WiFi, Web serving, WebSockets, ethernet, BLE, MQTT)
+* file and log management
+* publish/subscribe communications management
+
+SysMods are also the way to add application specific functionality to the raft application, either in a single SysMod or multiple.
+
+One way to think about SysMods is that each SysMod has its own setup() and loop() functions and these are analogous to the setup() and loop() in an Arduino appliation. Raft maintains a list of active sysmods and manages configuration through the setup() function and run-time operation using loop().
+
 SysMods are generally statically constructed - i.e. they are constructed outside any C++ program scope - so they exist for the entire lifetime of the application.
 SysMods are configured through JSON, references to which are passed into the constructor of the SysMod.
 Configuration actually occurs during the call to the SysMod's setup() method (and/or the postSetup() method if this is implemented).
