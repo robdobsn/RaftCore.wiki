@@ -17,6 +17,6 @@ To use a specific version of RaftCore, include the Git tag after the library lik
 
 ```
 lib_deps =
-    https://github.com/robdobsn/RaftCore#v1.7.7
+    https://github.com/robdobsn/RaftCore#v1.7.8
 ```
 
