@@ -1,12 +1,19 @@
 # Raft
 
-I built Raft for my own projects because, while I like what Arduino has done for embedded programming, it just doesn't go far enough to help with anything more than the simplest embedded applications.
+Raft is an opinionated framework for emebedded development. It picks up where the Arduino libraries stop and builds on the basic ideas of setup() and loop() operations to enable even the most complex applications to be built. Raft simplifies:
 
-> Raft is asynchronous-first
+- cooperative multi-tasking
+- configuration (using a smart, JSON-based configuration system)
+- networking (WiFi, BLE and serial networking just requires configuration)
+- communications (websockets, file transfer, MQTT, REST API, etc)
+- OTA update (a unified mechanism that runs over BLE, WiFi, serial, etc.)
+- web-server (a fast and capable web server supporting static files, REST API, websockets, etc)
+- I2C bus (handles device auto-detection, auto-identification, polling, failure recovery, etc)
+- modular design (main functinality is modular and has few interdependencies allowing apps to just integrate what they really need)
 
-Connected applications (like IoT devices) need multi-tasking and if the only tool for this is a real-time operating system (RTOS) then app development will be complex (because of the need for synchronisation, etc).
+> Raft builds on Arduino setup() and loop() for configuration and async operations
 
-In the world of the web, async programming has become the norm for almost all client-side programming (and some server-side) and this is because async is often lighter-weight and avoids explicit synchronisation.
+Connected applications (like IoT devices) need multi-tasking and modern development (especially for the web) has taught us that async (cooperative multi-tasking) is helpful to augment the preemptive multi-tasking that real-time operating systems (like FreeRTOS) provide. Async is often simpler and mode light-weight than RTOS because it can avoid explicit synchronisation and many embedded problems are easily described by state-machines which lend themselves well to async programming.
 
 While Raft can (and does) use FreeRTOS in some areas (and code built with Raft can do so too), the simplest (and often best) option is to use the inherent async (co-operative multitasking) mechanism that is built into Raft. Furthermore, this mechanism uses the loop() function that will be familiar to all Arduino users. 
 
@@ -18,7 +25,9 @@ Raft takes this concept to embedded programming and "powers-up" your app with th
 
 > Impatient to get going?
 
-If you are impatient to get going then the [Quick Start](QuickStart) is for you!
+If you are impatient to get going and want to use the ESP IDF then the [RaftCLI Quick Start](QuickStart) is for you!
+
+If you are going to use the Arduino framework on PlatformIO then check out [PlatformIO Arduino Quick Start](PlatformIOArduinoQuickStart)
 
 > SysMods enable async programming and modularity
 
