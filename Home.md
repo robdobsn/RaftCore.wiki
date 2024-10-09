@@ -47,7 +47,7 @@ Raft has many other strong features including:
 
 Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, REST and I2C and currently supports ESP32, ESP32S3 and ESP32C3
 
-## Further Information
+## Raft Concepts
 
 [SysTypes (System types)](SysTypes)
 
@@ -56,3 +56,8 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 [JSON Handling](JSON)
 
 [Configuration](Configuration)
+
+## Raft Configuration Details
+
+[Top Level Configuration](TopLevelSysTypeConfig)
+
