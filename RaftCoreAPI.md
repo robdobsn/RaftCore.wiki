@@ -1,4 +1,4 @@
-| URL | Verb | Description | e.g. req | e.g. resp |
+| URL | Verb {width=20%} | Description &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| e.g. req | e.g. resp |
 |-|-|-|-|-|
 | `v`          | GET | Get the system name and version of RIC | v | {"req":"v","rslt":"ok","SystemName":"Cog","SystemVersion":"1.3.0","Friendly":"","SerialNo":"","MAC":"b0818422894a","SysTypeVers":"","HwRev":""} |
 | `friendlyname` | GET | Get or set the friendly name.<br>Set a blank name to clear.<br>The name and friendlyNameIsSet are strored in non-volatile storage | `friendlyname`<br>OR<br>`friendlyname/My Device`<br>OR<br>`friendlyname/` | {"req":"friendlyname","friendlyName":"My Device","friendlyNameIsSet":1,"rslt":"ok"}<br>OR<br>{"req":"friendlyname/My Device","friendlyName":"My Device","friendlyNameIsSet":1,"rslt":"ok"}<br>OR<br>{"req":"friendlyname/","friendlyName":"SystemName","friendlyNameIsSet":0,"rslt":"ok"}|
