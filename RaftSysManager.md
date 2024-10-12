@@ -12,9 +12,7 @@ The `SysManager` module is responsible for managing system modules (`RaftSysMod`
 - **API**: This module provides part of the overall API of the app, see [Raft API List](RaftFullAPIList)
 
 ## SysManager Settings
-When constructed normally (in RaftCoreApp for instance) the SysManager is configured using the contents of the SysTypes key `SysManager`. The settings available to configure SysManager are:
-
-See [SysManagerSettings](RaftSysManagerSettings)
+When constructed normally (in RaftCoreApp for instance) the SysManager is configured using the contents of the SysTypes key `SysManager`. The settings available to configure SysManager are described in [SysManagerSettings](RaftSysManagerSettings)
 
 ## SysManager API
 The API provided by this module includes:

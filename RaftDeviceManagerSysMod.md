@@ -10,7 +10,10 @@ The `DeviceManager` SysMod is responsible for managing devices and buses. It set
 - **Device Data Change Callbacks**: Supports registering callbacks for device data changes.
 - **Status Monitoring**: Continuously monitors the status of devices and buses.
 
-## API
+## DeviceManager Settings
+When constructed normally (in RaftCoreApp for instance) the DeviceManager is configured using the contents of the SysTypes key `DevMan`. The settings available to configure DeviceManager are described in [Device Manager Settings](RaftDeviceManagerSettings)
+
+## DeviceManager API
 The API for DeviceManager is included in the [Raft API List](RaftFullAPIList)
 
 ### 1. `/devman/typeinfo`
