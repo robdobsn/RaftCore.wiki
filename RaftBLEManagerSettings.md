@@ -1,6 +1,4 @@
-### BLE Configuration Parameters
-
-### BLE Configuration Parameters
+# BLE Configuration Parameters
 
 | Setting               | Description                                                              | Type      | Default Value                | Example                |
 |-----------------------|--------------------------------------------------------------------------|-----------|------------------------------|------------------------|

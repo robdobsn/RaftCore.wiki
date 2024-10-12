@@ -2,9 +2,13 @@
 
 > SysMods are modules used to build a Raft application
 
-SysMods are the basic building-blocks for both application-specific functionality and general system operation. 
+SysMods are the basic building-blocks for both application-specific functionality and general system operation, they provide:
 
-## Overview of SysMods
+- setup() function for configuration using JSON
+- loop() function for regular service
+- Publishing of state information
+
+## Raft Library SysMods
 
 The Raft libraries (RaftCore, RaftSysMods, RaftI2C, etc) provide SysMods handling:
 * Networking (WiFi, Web serving, WebSockets, ethernet, BLE, MQTT)
@@ -13,11 +17,19 @@ The Raft libraries (RaftCore, RaftSysMods, RaftI2C, etc) provide SysMods handlin
 * Web server functionality
 * I2C bus management
 
+## SysMod Anatomy
+
 Each SysMod is defined by a C++ class which is derived from the base-class RaftSysMod. The SysMod class should define its own setup() and loop() functions and these are analogous to the setup() and loop() in an Arduino appliation. Initialisation of the resources to be used by the SysMod (such as GPIO pin configuration, use of any system resources like SPI or I2S, etc) should also be done in the setup() function. 
 
 The other important functions in a SysMod are the constructor and destructor. The constructor of a SysMod receives configuration information which is generally passed down to the base-class - in addition the constructor can perform operations that will endure for the lifetime of the SysMod. The destructor can be used to clean-up any resources that the SysMod has used but, in many cases, will never be called as most embedded applications will leave SysMods in place for the lifetime of the application.
 
 The Raft run-time performs construction and configuration of all SysMods. It also maintains a list of active SysMods and allows asynchronous operation of each SysMod by frequently calling its loop() function.
+
+## Publishing State
+
+SysMods can publish their state. To do this they need to register with the SysManager as a data source:
+
+[Registering as a Data Source](RegisteringAsADataSource)
 
 ## Writing SysMods
 
