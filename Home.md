@@ -49,33 +49,30 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 
 ## Raft Concepts
 
-[SysTypes (System types)](SysTypes)
-
-[SysMods (System modules)](SysMods)
-
-[JSON Handling](JSON)
-
-[Configuration](Configuration)
+- [SysTypes (System types)](SysTypes)
+- [SysMods (System modules)](SysMods)
+- [JSON Handling](JSON)
+- [Configuration](Configuration)
 
 ## Raft SysManager
 
-[Raft SysManager](RaftSysManager)
+- [Raft SysManager](RaftSysManager)
 
 ## Raft SysMods
 
-[NetworkManager](RaftNetworkManagerSysMod)
-
-[DeviceManager](RaftDeviceManagerSysMod)
+- [NetworkManager](RaftNetworkManagerSysMod)
+- [BLEManager](RaftBLEManagerSysMod)
+- [DeviceManager](RaftDeviceManagerSysMod)
 
 ## Raft Core Helper Classes
 
-[LEDPixels](RaftCoreLEDPixels)
+- [LEDPixels](RaftCoreLEDPixels)
 
 ## Raft Core API
 
-[Raft Core API](RaftCoreAPI)
+- [Raft Core API](RaftCoreAPI)
 
 ## Raft Configuration Details
 
-[Top Level Configuration](TopLevelSysTypeConfig)
+- [Top Level Configuration](TopLevelSysTypeConfig)
 
