@@ -2,15 +2,19 @@
 
 > Raft applications enable targeting different hardware iterations, device types and other variations using the SysType mechanism.
 
-One or more SysTypes are defined by creating a separate folder for each SysType inside the systypes folder at the root of the project. For instance, to target two different variations on an embedded project (for example called "TypeA" and "TypeB"), folders named "TypeA" and "TypeB" can be created under the systypes folder.
+SysTypes allow different configurations of Raft applications depending on hardware variations or user choice. When a Raft application is built a SysType must be selected and this determines the system configuration. Subsequently the specific settings in a SysType can be overridden using an API which places amendments in non-volatile storage. SysTypes can also be parameterized at run-time to permit, for instance, small hardware variations between different revisions to be handled without defining an entirely new SysType.  
+
+## SysType Definitions
+
+SysTypes are defined by a set of one or more folders inside the systypes folder at the root of the project. For instance, to target two different variations on an embedded project (for example called "TypeA" and "TypeB"), sub-folders named "TypeA" and "TypeB" can be created under the systypes folder.
+
+The name of the sub-folder defines the name of the SysType. Note that SysType names need to be valid folder names on the OS that you are using.
 
 The [Raft command line interface](RaftCLI) is the best way to generate an initial SysType and then additional SysTypes can be created by duplicating the folder of that SysType (and its contents) and naming the copy according to your desired name for the SysType.
 
-Note that SysType names need to be valid folder names on the OS that you are using.
-
 ## Common SysType settings
 
-In addition to the folders used to define each SysType, there is a folder called Common inside the systypes folder. When SysTypes share features they can be defined in the Common folder. For instance, if the file system contents should be the same for each SysType then this information can be held in the Common folder and the path set in the features.cmake file (see below) set to indicate this.
+In addition to the folders used to define each SysType, there is a folder called Common inside the systypes folder. SysTypes which share features can use the Common folder to make configuration management simpler. For instance, if the file system contents should be the same for each SysType then this information can be held in the Common folder and the path set in the features.cmake file (see below) set to indicate this.
 
 ## SysType (and Common) folder contents
 
@@ -18,11 +22,36 @@ Each folder for a specific SysType (and the Common folder) contains the followin
 
 ### SysTypes.json
 
-This file is a JSON document which specifies the configuration for you app. For example, a newly created app might have the following SysType.json contents (note that this is a shortened version of the file for illustration only):
+This file is a JSON document which specifies the configuration for your app.
+
+The general structure of a SysTypes.json file is as follows:
 
 ```json
 {
-    "SysTypeName": "SysTypeMain",
+    "SystemName": "A name you define",
+    "SysManager": {
+        ... configuration settings for the SysManager
+    },
+    "SysModA" : {
+        ... configuration for SysModA
+    },
+    "SysModB" : {
+        ... configuration for SysModB
+    }
+}
+```
+
+SysManager settings are described in [Raft SysManager and SysManager Settings](RaftSysManagerSettings)
+
+SysModA and SysModB are names that are defined when SysMods are registered in the startup code for the app. The name may be the same as the name of the SysMod class but also may be different to allow multiple instances of a SysMod, for instance.
+
+The settings available to configure specific SysMods are described in [Raft SysMods and SysMod Settings](RaftSysModSettings) 
+
+For example, a newly created app might have the following SysType.json contents (note that this is a shortened version of the file for illustration only):
+
+```json
+{
+    "SystemName": "MySystem",
     "SysManager": {
         "monitorPeriodMs":10000,
         "slowSysModMs": 50

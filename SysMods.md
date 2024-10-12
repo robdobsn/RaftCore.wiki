@@ -6,10 +6,10 @@ SysMods are the basic building-blocks for both application-specific functionalit
 
 ## Overview of SysMods
 
-A set of standard SysMods are provided (for instance in the RaftSysMods repo, RaftWebServer repo and RaftI2C repo) to provide functions including:
-* networking (WiFi, Web serving, WebSockets, ethernet, BLE, MQTT)
-* file and log management
-* publish/subscribe and other communications management
+The Raft libraries (RaftCore, RaftSysMods, RaftI2C, etc) provide SysMods handling:
+* Networking (WiFi, Web serving, WebSockets, ethernet, BLE, MQTT)
+* File and log management
+* Publish/subscribe and other communications management
 * Web server functionality
 * I2C bus management
 

@@ -57,6 +57,18 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 
 [Configuration](Configuration)
 
+## Raft SysManager
+
+[Raft SysManager](RaftSysManager)
+
+## Raft SysMods
+
+[DeviceManager](RaftDeviceManagerSysMod)
+
+## Raft Core Helper Classes
+
+[LEDPixels](RaftCoreLEDPixels)
+
 ## Raft Core API
 
 [Raft Core API](RaftCoreAPI)
