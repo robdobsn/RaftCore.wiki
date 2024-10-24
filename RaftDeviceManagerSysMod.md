@@ -145,11 +145,11 @@ This endpoint allows raw commands to be sent to a device on a specified bus. It 
 #### URL Parameters:
 
 | Parameter | Type   | Required | Description                                                     |
-|-----------|--------|----------|-----------------------------------------------------------------|
-| `bus`     | string | Yes      | The name of the bus where the device is located.                |
-| `addr`    | string | Yes      | The address of the device on the bus.                           |
-| `hexWr`   | string | No       | A hex-encoded string representing the data to write to the device. |
-| `numToRd` | int    | No       | The number of bytes to read from the device.                    |
+|-|-|-|-|
+| `bus` | string | Yes | The name of the bus where the device is located. |
+| `addr` | string | Yes | The address of the device on the bus. |
+| `hexWr` | string | No | A hex-encoded string representing the data to write to the device. |
+| `numToRd` | int | No | The number of bytes to read from the device. |
 
 #### Example Request:
 

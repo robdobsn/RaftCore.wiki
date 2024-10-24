@@ -1,13 +1,13 @@
 # StatePublisher SysMod
 
 ## Overview
-The `StatePublisher` module is responsible for handling the publication of state information from various SysMods. It supports subscriptions, dynamic updates, and efficient data transfer by using a hashing mechanism to detect changes in the state. The module is highly configurable via JSON, allowing for flexible publication settings.
+The `StatePublisher` module is responsible for handling the publication of state information from other SysMods. It supports subscriptions, dynamic updates, and efficient data transfer by using a hashing mechanism to detect changes in state that might trigger publishing. The module is highly configurable via JSON, allowing for flexible publication settings.
 
 Any SysMod can be a publisher of state information.
 
 ## JSON Configuration
 
-The `StatePublisher` is configured using JSON settings, which define the publications, triggers, rates, and interfaces.
+The `StatePublisher` is configured using JSON settings, which define the publications, triggers, rates, and interfaces. Interfaces, such as a BLE connection, can be pre-subscribed so that publication messages are automatically sent, or, alternatively they can subscribe once connected using the subscription API (see below).
 
 See [StatePublisher Settings](RaftStatePublisherSettings)
 
