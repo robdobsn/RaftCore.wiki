@@ -1,12 +1,17 @@
-# Raft SysManager Settings
+# Raft System and SysManager Settings (including non-volatile values)
 
 | Setting  | Description  | Type  | Default  | Example  |
 |-|-|-|-|-|
 | `SystemName`  | The name of the system. If not specified, a default name is used.  | string  | `"Unknown"` or project-defined  | N/A  |
 | `SystemVersion`  | The version of the system. Used to track software versions.  | string  | `"0.0.0"`  | N/A  |
-| `friendlyName`  | The system's friendly name, stored in NVS (Non-Volatile Storage).  | string  | `""` (empty string)  | `"HomeSystem"`  |
-| `nameSet`  | A flag indicating if the friendly name has been manually set by the user.  | boolean  | `false`  | `true`  |
-| `DefaultName`  | A friendly name for the system, can be overridden by configuration.  | string  | Same as `SystemName`  | `"HomeSystem"`  |
+| `Manufacturer` | The manufacturer string - currently only reported via BLE System Information | string | | |
+| `SysManager` | See SysManager Settings below | JSON object | |
+
+## SysManager Settings
+
+| Setting  | Description  | Type  | Default  | Example  |
+|-|-|-|-|-|
+| `DefaultName`  | A friendly name for the system if no other name has been set.  | string  | Same as `SystemName`  | `"HomeSystem"`  |
 | `loopAllSysMods`  | Determines if all system modules should be looped over.  | boolean  | `true`  | N/A  |
 | `loopSleepMs`  | The sleep time in milliseconds between loops over system modules.  | integer  | `100`  | `200`  |
 | `supervisorEnable`  | Enables the supervisor to monitor system modules for performance issues.  | boolean  | `true`  | N/A  |
@@ -20,3 +25,9 @@
 | `pauseWiFiforBLE`  | Pauses WiFi when Bluetooth (BLE) is connected.  | boolean  | `false`  | `true`  |
 | `serialNo`  | The system's serial number, stored in NVS.  | string  | `""` (empty string)  | `"1234-5678"`  |
 | `altHwPrefix`  | An alternate prefix for hardware revision reporting.  | string  | `""` (empty string)  | `"RevA"`  |
+
+## Non-volatile settings
+| Setting  | Description  | Type  | Default  | Example  |
+|-|-|-|-|-|
+| `friendlyName`  | The system's friendly name, stored in NVS (Non-Volatile Storage).  | string  | `""` (empty string)  | `"HomeSystem"`  |
+| `nameSet`  | A flag indicating if the friendly name has been manually set by the user (in non-volatile storage).  | boolean  | `false`  | `true`  |

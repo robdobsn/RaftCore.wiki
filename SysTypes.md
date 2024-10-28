@@ -52,6 +52,7 @@ For example, a newly created app might have the following SysType.json contents 
 ```json
 {
     "SystemName": "MySystem",
+    "Manufacturer": "MyCompany",
     "SysManager": {
         "monitorPeriodMs":10000,
         "slowSysModMs": 50
