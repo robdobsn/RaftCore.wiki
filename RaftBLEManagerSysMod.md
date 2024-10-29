@@ -21,13 +21,17 @@ BLEManager(const char *pModuleName, RaftJsonIF& sysConfig)
 void setup();
 ```
 
-This function configures and sets up the BLE functionality according to the settings provided in the system configuration. BLE is only set up if it is enabled.
+This function configures and sets up the BLE functionality according to the settings provided in the [BLE Manager Settings](RaftBLEManagerSettings).
+
+BLE can operate in peripheral and/or central modes which are enabled by separate flags in the [BLE Manager Settings](RaftBLEManagerSettings).
 
 ### Supported Standard Services
 
-- `battery`: Enables the Battery Service.
-- `devInfo`: Enables the Device Information Service.
-- `heartRate`: Enables the Heart Rate Service.
+Standard services (except for DeviceInfo) use the SysMod Named-Value access mechanism to get up-to-date data - the SysMod and named-value are specified in the [BLE Manager Settings](RaftBLEManagerSettings). The following services are supported:
+
+- `Battery`: Enables the Battery Service.
+- `DeviceInfo`: Enables the Device Information Service.
+- `HeartRate`: Enables the Heart Rate Service.
 
 ## Loop
 

@@ -35,4 +35,85 @@
 | `scanForSecs`  | Duration in seconds to continue scanning - 0 indicates forever  | `int`  | `0`  |   |
 | `pairIO`  | System I/O capability that can be used for pairing. Some BLE peripherals have a display and keyboard, others have more limited I/O. | `int`  | `3`  | 0 = Display Only, 1 = Display Yes/No, 2 = Keyboard Only, 3 = no I/O capability, 4 = Keyboard & Display  |
 | `pairSecureConn`  | Enables secure connections during pairing.  | `bool`  | `false`  | |
-| `supvTimeoutPrefMs`  | Preferred supervisory timeout in milliseconds.  | `int`  | `10000`  |  |
+| `supvTimeoutPrefMs`  | Preferred supervisory timeout in milliseconds.  | 
+`int`  | `10000`  |  |
+| `logLevel` | Set logging level for this SysMod | String | | `N`, `E`, `W`, `I`, `D`, `V` (None, Error, Warn, Info, Debug, Verbose) |
+| `nimLogLev` | Logging level to use with NimBLE library | String | | `N`, `E`, `W`, `I`, `D`, `V` (None, Error, Warn, Info, Debug, Verbose) |
+| `stdServices`  | JSON object StandardServices (see below)  |  |  |  |
+
+## Standard Services Configuration
+
+| Setting  | Description  | Type  | Default Value  | Example  |
+|-|-|-|-|-|
+| `name` | Name of service. | String | | `DeviceInfo` or `Battery` or `HeartRate` |
+| `enable` | True (or 1) to enable | bool | true | |
+| `read` | True to enable attribute read operation | true | |
+| `notify` | True to use notify BLE operation for updates | false | |
+| `indicate` | True to use indicate BLE operation for updates | false | |
+| `updateIntervalMs` | time in ms between updates of the value. 0 indicates no updates. Note that read operations do not trigger an update of the value but just read the latest updated value. So it is necessary to set a non-zero update rate at a level suitable for the rate of reading (or notify/indicating) of the value. | 1000 | |
+| `settings` | A JSON Service Attribute Settings object containing settings used to access any values to be reported (see below). | | |
+
+## Service Attribute Settings
+
+The values reported by BLE standard services are accessed through the named-value mechanism (getNamedValue function) which requires the name of a SysMod and the name of a named-value in order to access information.
+
+| Setting  | Description  | Type  | Default Value  | Example  |
+|-|-|-|-|-|
+| `sysMod` | Name of the SysMod to access attribute data from | String | | |
+| `namedValue` | Name of the named-value to use for attribute data access | String | | |
+
+## Examples
+
+```json
+"BLEMan": {
+    "enable": 1,
+    "central": 0,
+    "peripheral": 1,
+    "outQSize": 15,
+    "sendUseInd": 1,
+    "advIntervalMs": 200,
+    "connIntvPrefMs": 50,
+    "scanIntervalMs": 200,
+    "scanWindowMs": 150,
+    "scanPassive": 1,
+    "scanNoDup": 0,
+    "scanLimited": 0,
+    "scanBTHome": 1,
+    "busConnName": "BusBLE",
+    "uuidCmdRespService": "aa76677e-9cfd-4626-a510-0d305be57c8d",
+    "uuidCmdRespCommand": "aa76677e-9cfd-4626-a510-0d305be57c8e",
+    "uuidCmdRespResponse": "aa76677e-9cfd-4626-a510-0d305be57c8f",
+    "logLevel": "D",
+    "nimLogLev": "E",
+    "stdServices":
+    [
+        {
+            "name": "Battery",
+            "enable": 1,
+            "notify": 1,
+            "read": 1,
+            "updateIntervalMs": 30000,
+            "settings": {
+                "sysMod": "MyPowerManager",
+                "namedValue": "batteryPC"
+            }
+        },
+        {
+            "name": "HeartRate",
+            "enable": 1,
+            "notify": 1,
+            "read": 1,
+            "updateIntervalMs": 500,
+            "settings": {
+                "sysMod": "MyHeartRateMonitor",
+                "namedValue": "heartRate"
+            }
+        },
+        {
+            "name": "DeviceInfo",
+            "enable": 1,
+            "read": 1
+        }
+    ]
+},
+```

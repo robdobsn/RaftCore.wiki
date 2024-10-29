@@ -51,21 +51,34 @@ SysManager::SysManager(const char* pModuleName,
 
 ## Key Functions
 
-### `preSetup()`
+### `void preSetup()`
 This function is called before the main setup. It configures the system name, version, friendly name, and settings like reboot intervals.
 
-### `postSetup()`
+### `void postSetup()`
 This function is responsible for the final setup of the SysManager and SysMods. It creates modules, initializes REST API endpoints, and registers system diagnostics.
 
-### `loop()`
+### `void loop()`
 The main loop of the `SysManager` where all registered modules are iterated over and their respective `loop()` functions are called. It also manages timing, monitors system performance, and handles system restarts if necessary.
 
-### `addManagedSysMod(RaftSysMod* pSysMod)`
+### `void addManagedSysMod(RaftSysMod* pSysMod)`
 Adds a new system module to the manager.
 
-### `setStatusChangeCB(const char* sysModName, SysMod_statusChangeCB statusChangeCB)`
+### `void setStatusChangeCB(const char* sysModName, SysMod_statusChangeCB statusChangeCB)`
 Registers a callback for status changes in a system module.
 
-### `getStatusJSON(const char* sysModName) const`
+### `String getStatusJSON(const char* sysModName) const`
 Retrieves the status of a system module in JSON format.
 
+### `double getNamedValue(const char* sysModName, const char* valueName, bool& isValid)`
+Get a "named value" (double) from the specified SysMod along with a validity indicator. 
+
+### `void setModuleLogLevel(const char* pModuleName, const String& logLevel)`
+Set the logging level for a SysMod. Valid logLevel strings:
+| logLevel | Meaning |
+|-|-|
+| N | No logging |
+| E | Error |
+| W | Warning |
+| I | Info |
+| D | Debug |
+| V | Verbose |
