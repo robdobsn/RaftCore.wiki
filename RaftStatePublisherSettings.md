@@ -11,6 +11,7 @@ Each PubRecord is as follows:
 |-|-|-|-|
 | `topic` | Topic name for the publication record | `string` | `"devjson"` |
 | `trigger` | Trigger type that determines when the publication is sent (`change`, `time`, `timeorchange`). | `string` | `"change"`, `"time"`, `"timeorchange"` |
+| `minStateChangeMs` | Minimum time in ms between publishes when state-change is monitored | `100` | `50` |
 | `ifs` | A PubInterfaceRecord list which defines pre-subscribed interfaces so that publication on those interfaces occurrs without the need to subscribe. Note that interfaces may also subscribe to topics using the REST API. | `array` | |
 
 Each PubInterfaceRecord is as follows:
