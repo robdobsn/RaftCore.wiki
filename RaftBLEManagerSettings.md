@@ -20,6 +20,10 @@
 | `llPacketTimePref`  | Preferred Link Layer packet time (in microseconds).  | `int`  | `2500`  |  |
 | `llPacketLengthPref`  | Preferred Link Layer packet length.  | `int`  | `251`  |  |
 | `advIntervalMs`  | BLE advertising interval (in milliseconds). Selecting a longer advertising interval reduces power consumption which can be important when running on batteries.  | `int`  | `0` (uses NimBLE default)  |   |
+| `advManufID`  | BLE advertising manufacturer ID  | `string`  | `0x004c` (Espressif)  |   |
+| `advManufData`  | BLE advertising manufacturer data  | `string`  | `0x123456`  | Hex data is added to the manufacturer data field after ID. |
+| `advManufValue`  | BLE advertising manufacturer value | `string`  | `serialNo`  | Add a value to the manufacturer data field - Serial No is currently all that is supported |
+| `advManufValueBytes`  | BLE advertising manufacturer value max bytes | `int`  | `4`  | Limit the number of bytes added to the manufacturer data field (this number is in addition to the ID and any bytes in the advManufData) |
 | `connIntvPrefMs`  | Preferred connection interval (in milliseconds). The minimum connection interval (7.5ms) maximizes throughput but does not allow for light-sleep to occur so may not be ideal for battery-powered devices. Longer intervals such as 50ms will reduce power consumption considerably but also reduce max throughput. This is a key balance parameter when tuning power consumption of low power devices.  | `int`  | `15`  |  |
 | `connLatencyPref`  | Preferred connection latency.  | `int`  | `0`  |   |
 | `uuidCmdRespService`  | UUID for the command-response service.  | `string`  | Empty string  | `"12345678-1234-5678-1234-567812345678"`  |
