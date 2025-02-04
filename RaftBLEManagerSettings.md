@@ -1,6 +1,6 @@
 # BLE Configuration Parameters
 
-| Setting  | Description  | Type  | Default Value  | Example  |
+| Setting  | Description  | Type  | Default Value  | Example / Comments |
 |-|-|-|-|-|
 | `enable`  | Enables or disables BLE functionality.  | `bool`  | `false` |  |
 | `peripheral`  | Enables BLE peripheral role (advertising and connection). Note that some ESP32 devices support simultaneous peripheral and central roles but this increases resource usage and is not tested in Raft currently.  | `bool`  | `true`  |  |
