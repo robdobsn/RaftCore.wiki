@@ -30,6 +30,7 @@
 | `uuidCmdRespCommand`  | UUID for the command characteristic.  | `string`  | Empty string  | `"87654321-4321-8765-4321-876543218765"`  |
 | `uuidCmdRespResponse`  | UUID for the response characteristic.  | `string`  | Empty string  | `"abcdef12-3456-7890-abcd-ef1234567890"`  |
 | `uuidFilterService`  | UUID for the filtering devices. Can be combined with serial number to create a UUID that can be used in WebBLE or other device filters when scanning and connecting to devices.  | `string`  | Empty string  | `"aa76677e-9cfd-4626-0000-000000000000"`  |
+| `uuidFilterMaskChars`  | Number of characters to replace with serial number digits in uuidFilterService (starting from right hand end of UUID as represented in string format above). | `int` | `16`  |  |
 | `stdServices`  | A list of standard BLE services to enable (e.g., Battery, Device Info).  | `array`  | `[]`  | `["battery", "devInfo"]`  |
 | `scanPassive`  | In the central role, passive scanning is used if this setting is true (and advertising response packets are not requested).  | `bool`  | `false`  |   |
 | `scanNoDup`  | Avoids duplicate scan results when scanning. This may reduce system overhead if all scans are not needed. | `bool`  | `false`  |   |
