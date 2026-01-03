@@ -22,8 +22,8 @@ Array of configurations for the individual LED strips:
 | `pin`  | The GPIO pin used to send data to the LED strip.  | integer  | N/A  | `18`  | N/A  |
 | `num`  | The number of pixels in the LED strip.  | integer  | `60`  | `120`  | `1000`  |
 | `rmtHz`  | The RMT (Remote Control) resolution in Hz for communication with the LEDs.  | integer  | `10000000`  | `12000000`  | N/A  |
-| `bit0_0Us`, `bit0_1Us`, `bit1_0Us`, `bit1_1Us`  | Timing values in microseconds for the LED communication protocol.  | float  | `0.3`, `0.9`, `0.9`, `0.3`  | N/A  | N/A  |
-| `resetUs`  | The reset time in microseconds between data frames for the LEDs.  | float  | `50.0`  | N/A  | N/A  |
+| `T0H`, `T0L`, `T1H`, `T1L`  | WS2812 timing parameters in microseconds. T0H = high time for 0 bit, T0L = low time for 0 bit, T1H = high time for 1 bit, T1L = low time for 1 bit. (Legacy names: bit0_0Us, bit0_1Us, bit1_0Us, bit1_1Us also supported)  | float  | `0.4`, `0.85`, `0.8`, `0.45`  | N/A  | N/A  |
+| `resetUs`  | The reset time in microseconds between data frames for the LEDs.  | float  | `100.0`  | N/A  | N/A  |
 | `msbFirst`  | Whether the most significant bit (MSB) is transmitted first.  | boolean  | `true`  | N/A  | N/A  |
 | `stopAfterTx`  | Whether to stop the RMT peripheral after transmission is complete.  | boolean  | `false`  | N/A  | N/A  |
 | `blockingShow`  | Whether the show function should block until the LED update is complete.  | boolean  | `false`  | N/A  | N/A  |
