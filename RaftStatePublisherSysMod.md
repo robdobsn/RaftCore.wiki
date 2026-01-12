@@ -7,33 +7,29 @@ Any SysMod can be a publisher of state information.
 
 ### Publication Records
 
-To do it's job of publishing state, the StatePublisher utilizes a list of PubRecord which must be intitialized from JSON configuration and each PubRecord must have a unique PubTopic. It is not possible to add PubRecords after configuration and this is by design because, in order to generate data related to a publication record, code needs to be used to define what to publish and this is needed at compile time. A SysMod with data to publish must register with the StatePublisher quoting the PubTopic under which it wants to publish its data.
+Publication sources are now created dynamically when SysMods register as data sources via the `registerDataSource` API. There is no need to pre-configure publication topics - they are automatically added when a SysMod registers with its unique PubTopic. Each publication source must have a unique topic name.
+
+A SysMod with data to publish must register with the StatePublisher, specifying the PubTopic under which it wants to publish its data, along with message generation and state detection callbacks.
 
 For further information see [Registering a Data Source for Publishing](RegisteringAsADataSource)
 
 ## JSON Configuration
 
-The `StatePublisher` is configured using JSON settings, which define the Publication Records containing information on the data that is published. Each publication record specifies the topic name and default trigger type. **Publishing now requires explicit subscription via the REST API for ALL interfaces** (including BLE and serial). Subscriptions can override the default trigger type and specify publishing rate and minimum time between messages.
+The `StatePublisher` is configured using minimal JSON settings. Publication sources are now created automatically when SysMods register as data sources - there is no need to pre-configure publication topics. **Publishing requires explicit subscription via the REST API for ALL interfaces** (including BLE and serial). Subscriptions specify publishing rate, trigger type, and minimum time between messages.
 
 See [StatePublisher Settings](RaftStatePublisherSettings)
 
 ### Example JSON Configuration for StatePublisher
 
-In the following example the StatePublisher is set up to look for a data source called MyStatus. The `trigger` field defines when a publish event should occur - the default is "timeorchange" which means that publishing will occur when data changes and at specified time intervals ("time" and "change" are other valid options).
-
-Note that this configuration only defines the available publication topics. **Clients must explicitly subscribe via the REST API** to receive data on any interface (including BLE, WebSocket, and serial).
+The StatePublisher configuration is minimal - publication topics are added automatically when SysMods register:
 
 ```json
 "Publish": {
-    "enable": 1,
-    "pubList": [
-        {
-            "topic": "MyStatus",
-            "trigger": "timeorchange"
-        }
-    ]
+    "enable": 1
 }
 ```
+
+**Note:** When a SysMod calls `registerDataSource` with a topic name, the publication source is automatically created. **Clients must explicitly subscribe via the REST API** to receive data on any interface (including BLE, WebSocket, and serial).
 
 ### StatePublisher publishing operation
 

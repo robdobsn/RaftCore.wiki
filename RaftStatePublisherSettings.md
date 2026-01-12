@@ -3,14 +3,8 @@
 | Setting  | Description  | Type  | Example  |
 |-|-|-|-|
 | `enable` | Enables or disables the state publisher functionality. | `bool` | `1` |
-| `pubList` | A PubRecord list that define the state data to be published | `array` | |
 
-Each PubRecord is as follows:
-
-| Setting  | Description  | Type  | Example  |
-|-|-|-|-|
-| `topic` | Topic name for the publication record | `string` | `"devjson"` |
-| `trigger` | Trigger type that determines when the publication is sent (`change`, `time`, `timeorchange`). Default is `timeorchange`. Note: Publishing now requires subscription via API for ALL interfaces (including BLE and serial). | `string` | `"change"`, `"time"`, `"timeorchange"` |
+**Note:** Publication sources are now created dynamically when SysMods register them via the `registerDataSource` API. There is no need to pre-configure publication topics in the `pubList` - they are added automatically when registered.
 
 ## Subscription Parameters
 
@@ -27,19 +21,15 @@ Subscriptions are now required for all interfaces. When subscribing via the `/su
 
 ```json
 "Publish": {
-    "enable": 1,
-    "pubList": [
-        {
-            "topic": "MyStatus",
-            "trigger": "timeorchange"
-        }
-    ]
+    "enable": 1
 }
 ```
 
+**Note:** Publication topics are automatically created when SysMods register as data sources. No pre-configuration in `pubList` is required.
+
 ## Example Subscription Request
 
-After configuration, clients must subscribe to topics via the REST API:
+Clients must subscribe to topics via the REST API. Topics are automatically created when SysMods register as data sources:
 
 ```json
 {
