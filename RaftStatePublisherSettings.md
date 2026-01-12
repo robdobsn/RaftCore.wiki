@@ -10,17 +10,18 @@ Each PubRecord is as follows:
 | Setting  | Description  | Type  | Example  |
 |-|-|-|-|
 | `topic` | Topic name for the publication record | `string` | `"devjson"` |
-| `trigger` | Trigger type that determines when the publication is sent (`change`, `time`, `timeorchange`). | `string` | `"change"`, `"time"`, `"timeorchange"` |
-| `minStateChangeMs` | Minimum time in ms between publishes when state-change is monitored | `100` | `50` |
-| `ifs` | A PubInterfaceRecord list which defines pre-subscribed interfaces so that publication on those interfaces occurrs without the need to subscribe. Note that interfaces may also subscribe to topics using the REST API. | `array` | |
+| `trigger` | Trigger type that determines when the publication is sent (`change`, `time`, `timeorchange`). Default is `timeorchange`. Note: Publishing now requires subscription via API for ALL interfaces (including BLE and serial). | `string` | `"change"`, `"time"`, `"timeorchange"` |
 
-Each PubInterfaceRecord is as follows:
+## Subscription Parameters
 
-| Setting  | Description  | Type  | Example  |
+Subscriptions are now required for all interfaces. When subscribing via the `/subscription` REST API, the following parameters are supported:
+
+| Parameter  | Description  | Type  | Example  |
 |-|-|-|-|
-| `if` | The interface over which the publication is sent (e.g., `BLE`, `scaderOut`). | `string` | `"BLE"`, `"scaderOut"` |
-| `protocol` | The protocol used for the publication (e.g., `RICSerial`, `RICFrame`, `RICJSON`). | `string` | `"RICSerial"`, `"RICJSON"` |
-| `rateHz` | The rate at which the publication is sent (in Hz). | `float` | `10.0`, `1.0`, `0.1` |
+| `topic` | Topic name to subscribe to (must match a topic in pubList) | `string` | `"devjson"` |
+| `rateHz` | The rate at which the publication is sent (in Hz). Use 0 to disable. | `float` | `10.0`, `1.0`, `0.1` |
+| `trigger` | Override the trigger type defined in config (optional) | `string` | `"change"`, `"time"`, `"timeorchange"` |
+| `minTimeBetweenMs` | Minimum time between messages in milliseconds (optional) | `integer` | `100`, `50`, `1000` |
 
 ## Example JSON
 
@@ -30,19 +31,25 @@ Each PubInterfaceRecord is as follows:
     "pubList": [
         {
             "topic": "MyStatus",
+            "trigger": "timeorchange"
+        }
+    ]
+}
+```
+
+## Example Subscription Request
+
+After configuration, clients must subscribe to topics via the REST API:
+
+```json
+{
+    "action": "update",
+    "pubRecs": [
+        {
+            "topic": "MyStatus",
+            "rateHz": 10.0,
             "trigger": "timeorchange",
-            "rates": [
-                {
-                    "if": "ws",
-                    "protocol": "RICJSON",
-                    "rateHz": 0.1
-                },
-                                {
-                    "if": "BLE",
-                    "protocol": "RICJSON",
-                    "rateHz": 10.0
-                }
-            ]
+            "minTimeBetweenMs": 100
         }
     ]
 }

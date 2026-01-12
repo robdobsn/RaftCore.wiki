@@ -13,15 +13,15 @@ For further information see [Registering a Data Source for Publishing](Registeri
 
 ## JSON Configuration
 
-The `StatePublisher` is configured using JSON settings, which define the Publication Records containing information on the data that is published. Each publication record can also define one or more pre-subscribed interface-rate records which determines the interfaces over which publishing will be done automatically. Additonal interface-rate records may get added as external subscribers can request data using the subscription API (see below). As well as the interface to be used, each interface-rate record defines the triggers & rates that control publishing. 
+The `StatePublisher` is configured using JSON settings, which define the Publication Records containing information on the data that is published. Each publication record specifies the topic name and default trigger type. **Publishing now requires explicit subscription via the REST API for ALL interfaces** (including BLE and serial). Subscriptions can override the default trigger type and specify publishing rate and minimum time between messages.
 
 See [StatePublisher Settings](RaftStatePublisherSettings)
 
 ### Example JSON Configuration for StatePublisher
 
-In the following example the StatePublisher is set up to look for a data source called MyStatus (the msgID is the actual field used and name is the name used for the actual record - often they are the same thing but sometimes it is required to have multiple records referring to the same msgID). The `trigger` field defines when a publish event should occur - the default is "timeorchange" which means that publishing will occur when data changes and at specified time intervals ("time" and "change" are other valid options).
+In the following example the StatePublisher is set up to look for a data source called MyStatus. The `trigger` field defines when a publish event should occur - the default is "timeorchange" which means that publishing will occur when data changes and at specified time intervals ("time" and "change" are other valid options).
 
-The `rates` array is often empty which means that publishing will only be done to subscribed clients. However, a "push" mechanism can be applied by inserting entries into the `rates` array. In the cases below interfaces called "my_ws" which is assumed to be a named WebSocket provided by the RaftWebServer and the BLEManager are specified as recipients of any data that changes.
+Note that this configuration only defines the available publication topics. **Clients must explicitly subscribe via the REST API** to receive data on any interface (including BLE, WebSocket, and serial).
 
 ```json
 "Publish": {
@@ -29,19 +29,7 @@ The `rates` array is often empty which means that publishing will only be done t
     "pubList": [
         {
             "topic": "MyStatus",
-            "trigger": "timeorchange",
-            "rates": [
-                {
-                    "if": "ws",
-                    "protocol": "RICJSON",
-                    "rateHz": 0.1
-                },
-                                {
-                    "if": "BLE",
-                    "protocol": "RICJSON",
-                    "rateHz": 10.0
-                }
-            ]
+            "trigger": "timeorchange"
         }
     ]
 }
@@ -58,11 +46,13 @@ Here’s the flow for publishing data:
 
 ### Subscription Mechanism
 
-Subscriptions are created and updated through the `/subscription` REST API endpoint. This allows clients to dynamically subscribe to specific messages based on the publication name, interface, and rate.
+Subscriptions are created and updated through the `/subscription` REST API endpoint. This allows clients to dynamically subscribe to specific messages based on the publication name, interface, and rate. **All publishing now requires explicit subscription** - there are no pre-configured automatic publications.
 
 - **Subscription Request**: The client sends a request to the `/subscription` endpoint with the details of the publications they want to subscribe to. The request contains:
-  - `action`: The type of action to perform (only `update` is provided and this will either update an existing record or create a new one if one matching `name` doesn't exist)
-  - `pubRecs`: The publication records to subscribe to, including the topic and rate of the publication.
+  - `action`: The type of action to perform (only `update` is provided and this will either update an existing record or create a new one if one matching `topic` doesn't exist)
+  - `pubRecs`: The publication records to subscribe to, including the topic, rate, and optional trigger and minimum time between messages.
+
+Subscriptions are specific to the communication channel on which the request is made.
 
 Example Subscription Request:
 
@@ -72,8 +62,28 @@ Example Subscription Request:
     "pubRecs": [
         {
             "topic": "devjson",
-            "rateHz": 1.0
+            "rateHz": 1.0,
+            "trigger": "timeorchange",
+            "minTimeBetweenMs": 100
         }
     ]
 }
 ```
+
+**Subscription Parameters:**
+- `topic` (required): Topic name to subscribe to (must match a configured publication topic)
+- `rateHz` (required): Publishing rate in Hz, or 0 to disable the subscription
+- `trigger` (optional): Override the default trigger type ("change", "time", "timeorchange")
+- `minTimeBetweenMs` (optional): Minimum interval between messages in milliseconds
+
+### Connection State Management
+
+The StatePublisher includes sophisticated connection state tracking and automatic retry logic with progressive backoff:
+
+- **ACTIVE**: Publishing normally
+- **LOST**: Connection lost, attempting fast retry
+- **BACKOFF_STAGE_1**: Slower retry interval (5 seconds)
+- **BACKOFF_STAGE_2**: Even slower retry (30 seconds)
+- **BACKOFF_STAGE_3**: Slowest retry (60 seconds)
+
+When publishing fails, the system tracks consecutive failures and progressively backs off to reduce overhead. When the connection is restored, publishing resumes at the normal rate. This replaces the previous suppression mechanism and provides more robust handling of unreliable connections.
