@@ -13,6 +13,8 @@
 }
 ```
 
+**Note:** DeviceManager automatically publishes device data through the `devjson` and `devbin` topics. For details on the published message formats and how to subscribe to device data, see [Device Data Publishing](DeviceDataPublishing).
+
 ## `Buses`
 
 Array of configurations for Buses which must contain at least the settings defined below. Any other information is passed to the bus constructor as part of the JSON configuration and is specific to the type of bus being defined.

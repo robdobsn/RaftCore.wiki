@@ -7,7 +7,7 @@ Any SysMod can be a publisher of state information.
 
 ### Publication Records
 
-Publication sources are now created dynamically when SysMods register as data sources via the `registerDataSource` API. There is no need to pre-configure publication topics - they are automatically added when a SysMod registers with its unique PubTopic. Each publication source must have a unique topic name.
+Publication sources are created dynamically when SysMods register as data sources via the `registerDataSource` API. There is no need to pre-configure publication topics - they are automatically added when a SysMod registers with its unique PubTopic. Each publication source must have a unique topic name.
 
 A SysMod with data to publish must register with the StatePublisher, specifying the PubTopic under which it wants to publish its data, along with message generation and state detection callbacks.
 
@@ -71,6 +71,8 @@ Example Subscription Request:
 - `rateHz` (required): Publishing rate in Hz, or 0 to disable the subscription
 - `trigger` (optional): Override the default trigger type ("change", "time", "timeorchange")
 - `minTimeBetweenMs` (optional): Minimum interval between messages in milliseconds
+
+**Note:** For information about the `devjson` and `devbin` topics automatically published by DeviceManager, see [Device Data Publishing](DeviceDataPublishing).
 
 ### Connection State Management
 
