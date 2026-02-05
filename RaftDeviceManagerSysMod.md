@@ -10,6 +10,22 @@ The `DeviceManager` SysMod is responsible for managing devices and buses. It set
 - **Device Data Change Callbacks**: Supports registering callbacks for device data changes.
 - **Status Monitoring**: Continuously monitors the status of devices and buses.
 
+## Device Factory and Classes
+
+When a
+
+## I2C Device Scanning
+
+I2C buses are scanned to detect devices, including those connected through bus multiplexers. Scanning uses priority-based address ordering for efficient detection and supports device hot-swapping.
+
+For detailed information about the scanning process, priority lists, multiplexer handling, and bus stuck recovery, see [I2C Device Scanning](I2CDeviceScanning).
+
+## I2C Device Identification and Polling
+
+After devices are detected through scanning, DeviceManager identifies device types, initializes devices, and polls them for data at configured intervals. Device type records define how to identify, initialize, and poll each supported device type.
+
+For detailed information about device type detection, initialization sequences, polling configuration, and data collection, see [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling).
+
 ## Device Data Publishing
 
 DeviceManager automatically publishes device data through the StatePublisher system using two topics:
@@ -182,4 +198,82 @@ This endpoint allows raw commands to be sent to a device on a specified bus. It 
 
 - `failBusMissing`: Missing `bus` parameter.
 - `failMissingAddr`: Missing `addr` parameter.
+- `failBusNotFound`: The specified bus was not found.
+
+### 3. `/devman/busname`
+
+**Description**:  
+This endpoint retrieves the bus name from a bus number. Bus numbers start from 1 and match the numbering used in device data JSON/binary messages. Only buses with valid device interfaces are numbered.
+
+**Method**: `GET`
+
+#### URL Parameters:
+
+| Parameter | Type | Required | Description |
+|-|-|-|-|
+| `busnum` | int | Yes | The bus number to retrieve the name for. |
+
+#### Example Request:
+
+```
+/devman/busname?busnum=1
+```
+
+#### Example Success Response:
+
+```json
+{
+    "req": "devman/busname?busnum=1",
+    "rslt": "ok",
+    "busName": "I2CA"
+}
+```
+
+#### Error Responses:
+
+- `failInvalidBusNum`: Missing or invalid `busnum` parameter.
+- `failBusNotFound`: The specified bus number was not found.
+
+### 4. `/devman/setpollinterval`
+
+**Description**:  
+This endpoint sets the polling interval for a bus-connected device. Only works for devices connected via a bus (I2C, Serial, etc.).
+
+**Method**: `GET`
+
+#### URL Parameters:
+
+| Parameter | Type | Required | Description |
+|-|-|-|-|
+| `bus` | string or int | Yes | The bus name (e.g., "I2CA") or bus number. |
+| `device` | string | Yes | The device ID or device address (e.g., "0x20" or "I2CA_0x20"). |
+| `intervalMs` | int | Yes | The polling interval in milliseconds. |
+
+#### Example Request:
+
+```
+/devman/setpollinterval?bus=I2CA&device=0x20&intervalMs=50
+```
+
+or
+
+```
+/devman/setpollinterval?bus=1&device=I2CA_0x20&intervalMs=50
+```
+
+#### Example Success Response:
+
+```json
+{
+    "req": "devman/setpollinterval?bus=I2CA&device=0x20&intervalMs=50",
+    "rslt": "ok"
+}
+```
+
+#### Error Responses:
+
+- `failBusMissing`: Missing `bus` parameter.
+- `failDeviceMissing`: Missing `device` parameter.
+- `failInvalidInterval`: Missing or invalid `intervalMs` parameter.
+- `failDeviceNotFound`: The specified device was not found.
 - `failBusNotFound`: The specified bus was not found.

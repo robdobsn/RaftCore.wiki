@@ -4,11 +4,11 @@
 |-|-|-|-|
 | `enable` | Enables or disables the state publisher functionality. | `bool` | `1` |
 
-**Note:** Publication sources are now created dynamically when SysMods register them via the `registerDataSource` API. There is no need to pre-configure publication topics in the `pubList` - they are added automatically when registered.
+**Note:** Publication sources are created dynamically when SysMods register them via the `registerDataSource` API. There is no need to pre-configure publication topics in the `pubList` - they are added automatically when registered.
 
 ## Subscription Parameters
 
-Subscriptions are now required for all interfaces. When subscribing via the `/subscription` REST API, the following parameters are supported:
+Subscriptions are required for all interfaces. When subscribing via the `/subscription` REST API, the following parameters are supported:
 
 | Parameter  | Description  | Type  | Example  |
 |-|-|-|-|
