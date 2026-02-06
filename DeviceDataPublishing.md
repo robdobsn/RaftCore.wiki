@@ -372,10 +372,10 @@ To decode a devjson message:
 The `_i` field contains an integer that identifies the device type. This index corresponds to the order in which device types are registered in the system. To get detailed information about a device type:
 
 ```
-GET /devman/typeinfo?bus=<busName>&type=<typeName>
+GET /devman/typeinfo?type=<typeName>
 ```
 
-Or use the device type index if you maintain a mapping. The response includes:
+The response includes:
 - Attribute names and types
 - Units and ranges
 - Data encoding format

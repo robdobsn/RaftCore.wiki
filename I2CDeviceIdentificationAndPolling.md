@@ -563,20 +563,20 @@ Common issues:
 ### Get Device Type Info
 
 ```
-GET /devman/typeinfo?bus=<busName>&type=<typeName>
+GET /devman/typeinfo?type=<typeName>
 ```
 
 Returns complete device type information including poll schema.
 
 **Example:**
 ```
-GET /devman/typeinfo?bus=I2CA&type=LSM6DS
+GET /devman/typeinfo?type=LSM6DS
 ```
 
 **Response:**
 ```json
 {
-    "req": "/devman/typeinfo?bus=I2CA&type=LSM6DS",
+    "req": "/devman/typeinfo?type=LSM6DS",
     "devinfo": {
         "name": "LSM6DS",
         "desc": "6-Axis IMU",

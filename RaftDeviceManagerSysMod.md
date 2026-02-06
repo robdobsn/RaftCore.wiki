@@ -47,16 +47,15 @@ This endpoint is used to retrieve detailed information about a specific device t
 
 | GET Parameter | Type   | Required | Description                                          |
 |-----------|--------|----------|------------------------------------------------------|
-| `bus`     | string | Yes      | The name of the bus where the device is connected.    |
 | `type`    | string | Yes      | The type name of the device to retrieve information for.|
 
 #### Example Request:
-`/devman/typeinfo?bus=I2CA&type=LSM6DS`
+`/devman/typeinfo?type=LSM6DS`
 
 #### Example Success Response:
 ```json
 {
-    "req": "/devman/typeinfo?bus=I2CA&type=LSM6DS",
+    "req": "/devman/typeinfo?type=LSM6DS",
     "devinfo": {
         "name": "LSM6DS",
         "desc": "6-Axis IMU",
@@ -147,16 +146,14 @@ This endpoint is used to retrieve detailed information about a specific device t
 ### Example Failure Response
 ```json
 {
-  "req": "/devman/typeinfo?bus=Bus1&type=UnknownDevice",
+  "req": "/devman/typeinfo?type=UnknownDevice",
   "rslt": "error",
   "error": "failTypeNotFound"
 }
 ```
 
 Other failure reasons:
-- `failBusMissing`: Missing `bus` parameter.
 - `failTypeMissing`: Missing `type` parameter.
-- `failBusNotFound`: The specified bus was not found.
 - `failTypeNotFound`: The specified type was not found.
 
 ### 2. `/devman/cmdraw`
@@ -246,26 +243,26 @@ This endpoint sets the polling interval for a bus-connected device. Only works f
 | Parameter | Type | Required | Description |
 |-|-|-|-|
 | `bus` | string or int | Yes | The bus name (e.g., "I2CA") or bus number. |
-| `device` | string | Yes | The device ID or device address (e.g., "0x20" or "I2CA_0x20"). |
+| `device` | string | Yes | The device ID or device address (e.g. "20" or "I2CA_20"). |
 | `intervalMs` | int | Yes | The polling interval in milliseconds. |
 
 #### Example Request:
 
 ```
-/devman/setpollinterval?bus=I2CA&device=0x20&intervalMs=50
+/devman/setpollinterval?bus=I2CA&device=20&intervalMs=50
 ```
 
 or
 
 ```
-/devman/setpollinterval?bus=1&device=I2CA_0x20&intervalMs=50
+/devman/setpollinterval?device=1_20&intervalMs=50
 ```
 
 #### Example Success Response:
 
 ```json
 {
-    "req": "devman/setpollinterval?bus=I2CA&device=0x20&intervalMs=50",
+    "req": "devman/setpollinterval?bus=I2CA&device=20&intervalMs=50",
     "rslt": "ok"
 }
 ```
