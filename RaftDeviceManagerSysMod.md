@@ -34,6 +34,12 @@ DeviceManager automatically publishes device data through the StatePublisher sys
 
 For detailed information about the message formats, subscription methods, and integration details, see [Device Data Publishing](DeviceDataPublishing).
 
+## Supported Devices
+
+DeviceManager supports various device types. Some devices have dedicated documentation:
+
+- [MotorController Device](MotorControllerDevice) - Multi-axis motor control with REST API and JSON commands
+
 ## DeviceManager Settings
 When constructed normally (in RaftCoreApp for instance) the DeviceManager is configured using the contents of the SysTypes key `DevMan`. The settings available to configure DeviceManager are described in [Device Manager Settings](RaftDeviceManagerSettings)
 
