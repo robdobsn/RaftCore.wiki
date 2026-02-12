@@ -41,7 +41,23 @@ Commands are sent to the MotorController using the DeviceManager's `/devman/cmdj
 ### Command Format
 
 ```
-GET /devman/cmdjson?name=MotorController&json={...}
+GET /devman/cmdjson?body={...}
+```
+
+**Important Notes:**
+- The JSON payload is passed via the `body` parameter (not `json`)
+- The device is specified **inside** the JSON payload using the `device` field
+- The `body` parameter value should be URL-encoded when it contains special characters
+- The device name should match the configured device name (e.g., `"MotorControl"`)
+
+**Example:**
+```
+GET /devman/cmdjson?body={"device":"MotorControl","cmd":"motion","mode":"abs","pos":[50,50],"speed":75}
+```
+
+In practice, URL-encode the JSON:
+```
+GET /devman/cmdjson?body=%7B%22device%22%3A%22MotorControl%22%2C%22cmd%22%3A%22motion%22%2C%22mode%22%3A%22abs%22%2C%22pos%22%3A%5B50%2C50%5D%2C%22speed%22%3A75%7D
 ```
 
 ## Motion Command (`motion`)
@@ -52,6 +68,7 @@ Send motion commands to control motor movement.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
+| `device` | string | Device name (must match configured device, e.g., `"MotorControl"`) |
 | `cmd` | string | Must be `"motion"` |
 | `mode` | string | Motion mode (see Motion Modes below). Default: `"abs"` |
 | `pos` | array | Position array for position modes: `[axis0, axis1, axis2, ...]`. Use `null` for unspecified axes |
@@ -112,6 +129,7 @@ The `speed` parameter accepts multiple formats:
 Move to absolute position with 3 axes at 75% speed:
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "abs",
   "pos": [100.0, 50.0, 25.0],
@@ -123,6 +141,7 @@ Move to absolute position with 3 axes at 75% speed:
 Move relative to current position:
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "rel",
   "pos": [10.0, -5.0, null],
@@ -135,6 +154,7 @@ Move relative to current position:
 Continuous motion at specified velocity:
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "vel",
   "vel": [50.0, 0, 0],
@@ -146,6 +166,7 @@ Continuous motion at specified velocity:
 Move to absolute step position (bypasses kinematics):
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "abs-steps",
   "pos": [1000, 2000, 1500],
@@ -157,6 +178,7 @@ Move to absolute step position (bypasses kinematics):
 Stop all motion, clear queue, then execute move:
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "abs",
   "pos": [0, 0, 0],
@@ -169,6 +191,7 @@ Stop all motion, clear queue, then execute move:
 Constrain move to valid axis limits:
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "abs",
   "pos": [150.0, 75.0, 30.0],
@@ -180,6 +203,7 @@ Constrain move to valid axis limits:
 #### Homing Move with Endstop
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "rel",
   "pos": [-200.0, null, null],
@@ -192,6 +216,7 @@ Constrain move to valid axis limits:
 #### Queued Moves with Tracking
 ```json
 {
+  "device": "MotorControl",
   "cmd": "motion",
   "mode": "abs",
   "pos": [50, 50, 0],
@@ -210,6 +235,7 @@ Immediately stop all motor motion and optionally disable motors.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
+| `device` | string | Device name (must match configured device, e.g., `"MotorControl"`) |
 | `cmd` | string | Must be `"stop"` |
 | `disableMotors` | boolean | Disable motors after stopping. Default: `false` |
 
@@ -217,6 +243,7 @@ Immediately stop all motor motion and optionally disable motors.
 
 ```json
 {
+  "device": "MotorControl",
   "cmd": "stop",
   "disableMotors": true
 }
@@ -230,12 +257,14 @@ Set the current position as the origin (0, 0, 0, ...).
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
+| `device` | string | Device name (must match configured device, e.g., `"MotorControl"`) |
 | `cmd` | string | Must be `"setOrigin"` |
 
 ### Example
 
 ```json
 {
+  "device": "MotorControl",
   "cmd": "setOrigin"
 }
 ```
@@ -248,6 +277,7 @@ Set the maximum motor current for a specific axis.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
+| `device` | string | Device name (must match configured device, e.g., `"MotorControl"`) |
 | `cmd` | string | Must be `"maxCurrent"` |
 | `axisIdx` | number | Zero-based axis index |
 | `maxCurrentA` | number | Maximum current in amperes |
@@ -256,6 +286,7 @@ Set the maximum motor current for a specific axis.
 
 ```json
 {
+  "device": "MotorControl",
   "cmd": "maxCurrent",
   "axisIdx": 0,
   "maxCurrentA": 1.5
@@ -270,6 +301,7 @@ Configure motors to automatically disable after a specified time following motio
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
+| `device` | string | Device name (must match configured device, e.g., `"MotorControl"`) |
 | `cmd` | string | Must be `"offAfter"` |
 | `offAfterS` | number | Time in seconds to keep motors on after move completes |
 
@@ -277,6 +309,7 @@ Configure motors to automatically disable after a specified time following motio
 
 ```json
 {
+  "device": "MotorControl",
   "cmd": "offAfter",
   "offAfterS": 5.0
 }
@@ -292,6 +325,7 @@ Start a predefined motion pattern.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
+| `device` | string | Device name (must match configured device, e.g., `"MotorControl"`) |
 | `cmd` | string | Must be `"startPattern"` |
 | `pattern` | string | Pattern name (e.g., `"homing-seek-center"`) |
 | `forMs` | number | Run time in milliseconds (0 = run indefinitely) |
@@ -300,6 +334,7 @@ Start a predefined motion pattern.
 
 ```json
 {
+  "device": "MotorControl",
   "cmd": "startPattern",
   "pattern": "homing-seek-center",
   "forMs": 30000
@@ -314,12 +349,14 @@ Stop the currently running motion pattern.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
+| `device` | string | Device name (must match configured device, e.g., `"MotorControl"`) |
 | `cmd` | string | Must be `"stopPattern"` |
 
 #### Example
 
 ```json
 {
+  "device": "MotorControl",
   "cmd": "stopPattern"
 }
 ```
@@ -343,6 +380,8 @@ The `endstops` parameter configures which endstops to check during motion.
 Check minimum endstop on axis 0:
 ```json
 {
+  "device": "MotorControl",
+  "cmd": "motion",
   "endstops": {"0": "min"}
 }
 ```
@@ -350,6 +389,8 @@ Check minimum endstop on axis 0:
 Check maximum endstop on axis 1:
 ```json
 {
+  "device": "MotorControl",
+  "cmd": "motion",
   "endstops": {"1": "max"}
 }
 ```
@@ -357,6 +398,8 @@ Check maximum endstop on axis 1:
 Check both endstops on axis 2:
 ```json
 {
+  "device": "MotorControl",
+  "cmd": "motion",
   "endstops": {"2": "all"}
 }
 ```
@@ -364,6 +407,8 @@ Check both endstops on axis 2:
 Multiple axes:
 ```json
 {
+  "device": "MotorControl",
+  "cmd": "motion",
   "endstops": {
     "0": "min",
     "1": "max",
