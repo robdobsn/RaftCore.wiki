@@ -600,5 +600,5 @@ GET /devman/typeinfo?type=LSM6DS
 
 - [I2C Device Scanning](I2CDeviceScanning) - How devices are detected on the bus
 - [Device Data Publishing](DeviceDataPublishing) - How device data is published
-- [DeviceManager SysMod](RaftDeviceManagerSysMod) - DeviceManager features and API
-- [DeviceManager Settings](RaftDeviceManagerSettings) - Configuration settings
+- [DeviceManager SysMod](DeviceManager) - DeviceManager features and API
+- [DeviceManager Settings](DeviceManagerSettings) - Configuration settings

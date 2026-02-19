@@ -1,12 +1,10 @@
 # SysMods
 
-> SysMods are modules used to build a Raft application
+SysMods are a core part of the Raft architecture. They modularize system functionality into independent components that are created, configured, and supervised by the SysManager. This keeps system behavior composable and lets applications mix and match capabilities without tightly coupling modules together.
 
-SysMods are the basic building-blocks for both application-specific functionality and general system operation, they provide:
+Examples of SysMods include [StatePublisher](RaftStatePublisherSysMod), [DeviceManager](DeviceManager), and [NetworkManager](RaftNetworkManagerSysMod) (plus many more across the RaftCore and RaftSysMods libraries). Each SysMod owns its own setup and runtime behavior and can expose status, commands, and configuration to the rest of the system.
 
-- setup() function for configuration using JSON
-- loop() function for regular service
-- Publishing of state information
+The sections below explain the anatomy and lifecycle of a SysMod, the base-class API, and how SysMods interact with configuration, publishing, and other modules.
 
 ## Raft Library SysMods
 
@@ -24,6 +22,71 @@ Each SysMod is defined by a C++ class which is derived from the base-class RaftS
 The other important functions in a SysMod are the constructor and destructor. The constructor of a SysMod receives configuration information which is generally passed down to the base-class - in addition the constructor can perform operations that will endure for the lifetime of the SysMod. The destructor can be used to clean-up any resources that the SysMod has used but, in many cases, will never be called as most embedded applications will leave SysMods in place for the lifetime of the application.
 
 The Raft run-time performs construction and configuration of all SysMods. It also maintains a list of active SysMods and allows asynchronous operation of each SysMod by frequently calling its loop() function.
+
+## SysMod Interface Overview
+
+The RaftSysMod base class defines the common interface used by the SysManager and other SysMods. This section groups the API by topic so you can decide which methods to implement and which helpers to use.
+
+### Lifecycle and management
+
+- constructor and destructor: create and tear down module-owned resources (most embedded apps keep SysMods alive for the lifetime of the system).
+- setup(): one-time initialization called by the SysManager during system setup.
+- postSetup(): called once after all SysMods have completed setup; use this for cross-module wiring that requires other SysMods to be ready.
+- loop(): frequent cooperative processing; keep it short to avoid starving other SysMods.
+- addRestAPIEndpoints(): register REST endpoints with the system REST endpoint manager.
+- addCommsChannels(): register communications channels with the communications core.
+- isBusy(): override to indicate long-running activity so the system can show or manage busy state.
+
+### Configuration access
+
+SysMods read their configuration from the SysType JSON under a per-module prefix. RaftSysMod provides typed helpers:
+
+- configGetInt(), configGetLong(), configGetDouble(), configGetBool(): get primitive values with defaults.
+- configGetString(): get string values with a default.
+- configGetType(): query the JSON type at a path, including array length.
+- configGetArrayElems(): read string arrays into a list.
+- configRegisterChangeCallback(): subscribe to configuration updates.
+- configGetConfig(): access the raw configuration interface.
+- modConfig(): access the modifiable config interface (same underlying config, with mutable namespace support).
+
+### Status and diagnostics
+
+- getStatusJSON(): return a JSON status string used by system-level status reporting.
+- getDebugJSON(): return extra debug info as JSON (optional).
+- getSystemName(), getSystemUniqueString(), getFriendlyName(): helpers that expose system identity data to the SysMod.
+
+### Inter-SysMod commands and named values
+
+SysMods can exchange commands and query or set named values without tightly coupling to other module types.
+
+- receiveCmdJSON(): handle an inbound JSON command sent to this SysMod.
+- sysModSendCmdJSON(): send a JSON command to another SysMod.
+- getNamedValue() / setNamedValue(): get or set numeric values by name in this SysMod.
+- getNamedString() / setNamedString(): get or set string values by name in this SysMod.
+- sysModGetNamedValue() / sysModGetNamedString(): query named values from other SysMods.
+
+### Status change callbacks
+
+SysMods can react to module online/offline transitions.
+
+- setStatusChangeCB(): register callbacks for this SysMod's status changes.
+- clearStatusChangeCBs(): clear callbacks for this SysMod.
+- sysModSetStatusChangeCB(): register a callback for another SysMod's status changes.
+
+### Publishing and state detection
+
+SysMods can publish data and participate in state change detection via the SysManager:
+
+- registerDataSource(): provide a message generator callback for a publish topic and an optional state-change detector callback.
+
+### File and stream handling
+
+SysMods can optionally handle file or stream transfers, for example firmware updates or asset uploads.
+
+- fileStreamStart(): called when a file/stream begins.
+- fileStreamDataBlock(): called for each data block.
+- fileStreamCancelEnd(): called for normal completion or cancellation.
+- isSystemMainFWUpdate(), isSystemFileTransferring(), isSystemStreaming(): helpers to query current system transfer activity.
 
 ## Publishing State
 

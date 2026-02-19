@@ -508,9 +508,9 @@ The MotorController integrates with the DeviceManager for:
 - **Binary Protocol**: Efficient binary status messages (31 bytes)
 - **Type Records**: Schema-based device type information
 
-For more information about device integration, see [Device Manager SysMod](RaftDeviceManagerSysMod).
+For more information about device integration, see [Device Manager SysMod](DeviceManager).
 
 ## See Also
-- [Device Manager SysMod](RaftDeviceManagerSysMod)
+- [Device Manager SysMod](DeviceManager)
 - [Device Data Publishing](DeviceDataPublishing)
 - [Raft API List](RaftFullAPIList)

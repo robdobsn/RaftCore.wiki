@@ -356,5 +356,5 @@ Complete configuration for scanning with multiplexers:
 
 - [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling) - How device types are identified and data is retrieved
 - [Device Data Publishing](DeviceDataPublishing) - How device data is published
-- [DeviceManager SysMod](RaftDeviceManagerSysMod) - DeviceManager features and API
-- [DeviceManager Settings](RaftDeviceManagerSettings) - Configuration settings for DeviceManager
+- [DeviceManager SysMod](DeviceManager) - DeviceManager features and API
+- [DeviceManager Settings](DeviceManagerSettings) - Configuration settings for DeviceManager

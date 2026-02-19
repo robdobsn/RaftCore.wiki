@@ -1,64 +1,20 @@
-# DeviceManager SysMod
+# DeviceManager REST API
 
-## Overview
-The `DeviceManager` SysMod is responsible for managing devices and buses. It sets up and monitors the status of devices, handles bus communication, and provides an interface for interacting with devices via REST API endpoints. The `DeviceManager` interacts with the system manager (`SysManager`) to register devices and manage data sources.
-
-## Features
-- **Device Setup and Management**: Initializes and manages devices based on configuration.
-- **Bus Management**: Monitors and handles bus operations and element statuses.
-- **REST API Interface**: Provides REST endpoints for interacting with devices.
-- **Device Data Change Callbacks**: Supports registering callbacks for device data changes.
-- **Status Monitoring**: Continuously monitors the status of devices and buses.
-
-## Device Factory and Classes
-
-When a
-
-## I2C Device Scanning
-
-I2C buses are scanned to detect devices, including those connected through bus multiplexers. Scanning uses priority-based address ordering for efficient detection and supports device hot-swapping.
-
-For detailed information about the scanning process, priority lists, multiplexer handling, and bus stuck recovery, see [I2C Device Scanning](I2CDeviceScanning).
-
-## I2C Device Identification and Polling
-
-After devices are detected through scanning, DeviceManager identifies device types, initializes devices, and polls them for data at configured intervals. Device type records define how to identify, initialize, and poll each supported device type.
-
-For detailed information about device type detection, initialization sequences, polling configuration, and data collection, see [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling).
-
-## Device Data Publishing
-
-DeviceManager automatically publishes device data through the StatePublisher system using two topics:
-- **devjson**: Human-readable JSON format for device data
-- **devbin**: Compact binary format for efficient transmission
-
-For detailed information about the message formats, subscription methods, and integration details, see [Device Data Publishing](DeviceDataPublishing).
-
-## Supported Devices
-
-DeviceManager supports various device types. Some devices have dedicated documentation:
-
-- [MotorController Device](MotorControllerDevice) - Multi-axis motor control with REST API and JSON commands
-
-## DeviceManager Settings
-When constructed normally (in RaftCoreApp for instance) the DeviceManager is configured using the contents of the SysTypes key `DevMan`. The settings available to configure DeviceManager are described in [Device Manager Settings](RaftDeviceManagerSettings)
-
-## DeviceManager API
 The API for DeviceManager is included in the [Raft API List](RaftFullAPIList)
 
-### 1. `/devman/typeinfo`
+## 1. `/devman/typeinfo`
 
-#### Description:
+### Description:
 This endpoint is used to retrieve detailed information about a specific device type on a given bus. It returns information such as the device's capabilities, status, and configuration details.
 
 | GET Parameter | Type   | Required | Description                                          |
 |-----------|--------|----------|------------------------------------------------------|
 | `type`    | string | Yes      | The type name of the device to retrieve information for.|
 
-#### Example Request:
+### Example Request:
 `/devman/typeinfo?type=LSM6DS`
 
-#### Example Success Response:
+### Example Success Response:
 ```json
 {
     "req": "/devman/typeinfo?type=LSM6DS",
@@ -149,7 +105,7 @@ This endpoint is used to retrieve detailed information about a specific device t
 }
 ```
 
-### Example Failure Response
+## Example Failure Response
 ```json
 {
   "req": "/devman/typeinfo?type=UnknownDevice",
@@ -162,14 +118,14 @@ Other failure reasons:
 - `failTypeMissing`: Missing `type` parameter.
 - `failTypeNotFound`: The specified type was not found.
 
-### 2. `/devman/cmdraw`
+## 2. `/devman/cmdraw`
 
 **Description**:  
 This endpoint allows raw commands to be sent to a device on a specified bus. It can be used to send low-level control commands to devices, such as writing specific data to a device register.
 
 **Method**: `GET`
 
-#### URL Parameters:
+### URL Parameters:
 
 | Parameter | Type   | Required | Description                                                     |
 |-|-|-|-|
@@ -178,13 +134,13 @@ This endpoint allows raw commands to be sent to a device on a specified bus. It 
 | `hexWr` | string | No | A hex-encoded string representing the data to write to the device. |
 | `numToRd` | int | No | The number of bytes to read from the device. |
 
-#### Example Request:
+### Example Request:
 
 ```
 /devman/cmdraw?bus=I2C1&addr=0x3C&hexWr=F00D
 ```
 
-#### Example Response:
+### Example Response:
 
 ```json
 {
@@ -193,36 +149,62 @@ This endpoint allows raw commands to be sent to a device on a specified bus. It 
 }
 ```
 
-#### Response Fields:
+### Response Fields:
 
 - `result`: Indicates the success or failure of the command (`ok`, `error`).
 
-#### Error Responses:
+### Error Responses:
 
 - `failBusMissing`: Missing `bus` parameter.
 - `failMissingAddr`: Missing `addr` parameter.
 - `failBusNotFound`: The specified bus was not found.
 
-### 3. `/devman/busname`
+## 3. `/devman/cmdjson`
+
+**Description**:  
+Routes a JSON command to a specific device. The JSON body must include a `device` field that matches the configured device name or device ID string.
+
+**Method**: `GET`
+
+### URL Parameters:
+
+| Parameter | Type   | Required | Description |
+|-|-|-|-|
+| `body` | string | Yes | JSON command string; must include a `device` field. |
+
+### Example Request:
+
+```
+/devman/cmdjson?body={"device":"I2CA_20","cmd":"reset"}
+```
+
+### Error Responses:
+
+- `failMissingBody`: Missing `body` parameter.
+- `failDeviceNotFound`: The specified device was not found.
+- `failNoDeviceSpecified`: The JSON body did not include a `device` field.
+- `failCmdFailed`: The command failed in the device handler.
+
+## 4. `/devman/busname`
 
 **Description**:  
 This endpoint retrieves the bus name from a bus number. Bus numbers start from 1 and match the numbering used in device data JSON/binary messages. Only buses with valid device interfaces are numbered.
 
 **Method**: `GET`
 
-#### URL Parameters:
+### URL Parameters:
 
 | Parameter | Type | Required | Description |
 |-|-|-|-|
 | `busnum` | int | Yes | The bus number to retrieve the name for. |
 
-#### Example Request:
+### Example Request:
 
 ```
 /devman/busname?busnum=1
 ```
 
-#### Example Success Response:
+### Example Success Response:
 
 ```json
 {
@@ -232,19 +214,19 @@ This endpoint retrieves the bus name from a bus number. Bus numbers start from 1
 }
 ```
 
-#### Error Responses:
+### Error Responses:
 
 - `failInvalidBusNum`: Missing or invalid `busnum` parameter.
 - `failBusNotFound`: The specified bus number was not found.
 
-### 4. `/devman/setpollinterval`
+## 5. `/devman/setpollinterval`
 
 **Description**:  
 This endpoint sets the polling interval for a bus-connected device. Only works for devices connected via a bus (I2C, Serial, etc.).
 
 **Method**: `GET`
 
-#### URL Parameters:
+### URL Parameters:
 
 | Parameter | Type | Required | Description |
 |-|-|-|-|
@@ -252,7 +234,7 @@ This endpoint sets the polling interval for a bus-connected device. Only works f
 | `device` | string | Yes | The device ID or device address (e.g. "20" or "I2CA_20"). |
 | `intervalMs` | int | Yes | The polling interval in milliseconds. |
 
-#### Example Request:
+### Example Request:
 
 ```
 /devman/setpollinterval?bus=I2CA&device=20&intervalMs=50
@@ -264,7 +246,7 @@ or
 /devman/setpollinterval?device=1_20&intervalMs=50
 ```
 
-#### Example Success Response:
+### Example Success Response:
 
 ```json
 {
@@ -273,10 +255,37 @@ or
 }
 ```
 
-#### Error Responses:
+### Error Responses:
 
 - `failBusMissing`: Missing `bus` parameter.
 - `failDeviceMissing`: Missing `device` parameter.
 - `failInvalidInterval`: Missing or invalid `intervalMs` parameter.
 - `failDeviceNotFound`: The specified device was not found.
 - `failBusNotFound`: The specified bus was not found.
+
+## 6. `/devman/demo`
+
+**Description**:  
+Starts a demo device instance (if enabled) with a configurable sample rate, duration, and offline behavior. Useful for testing pipelines without real hardware.
+
+**Method**: `GET`
+
+### URL Parameters:
+
+| Parameter | Type | Required | Description |
+|-|-|-|-|
+| `type` | string | No | Device type name; default `ACCDEMO`. |
+| `rate` | int | No | Sample rate in ms (min 10, max 60000). |
+| `duration` | int | No | Duration in ms (0 for continuous). |
+| `offlineIntvS` | int | No | Offline interval seconds. |
+| `offlineDurS` | int | No | Offline duration seconds (min 1). |
+
+### Example Request:
+
+```
+/devman/demo?type=ACCDEMO&rate=100&duration=10000
+```
+
+### Error Responses:
+
+- `failDemoDeviceExists`: The demo device already exists.

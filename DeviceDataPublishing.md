@@ -262,7 +262,7 @@ The timestamp is encoded at the start of the `x` data using a variable-length fo
 
 #### Attribute Data Encoding
 
-After the timestamp, the remaining bytes contain attribute values encoded according to the device's poll response schema. The encoding depends on the device type definition which can be retrieved using the `/devman/typeinfo` API endpoint (see [DeviceManager API](RaftDeviceManagerSysMod#1-devmantypeinfo)).
+After the timestamp, the remaining bytes contain attribute values encoded according to the device's poll response schema. The encoding depends on the device type definition which can be retrieved using the `/devman/typeinfo` API endpoint (see [DeviceManager API](DeviceManager#1-devmantypeinfo)).
 
 Each attribute is encoded according to its type specification in the schema:
 - Integer types: Encoded as signed or unsigned integers in little-endian format
@@ -381,7 +381,7 @@ The response includes:
 - Data encoding format
 - Poll response structure
 
-See [DeviceManager API](RaftDeviceManagerSysMod#1-devmantypeinfo) for details on the type information structure.
+See [DeviceManager API](DeviceManager#1-devmantypeinfo) for details on the type information structure.
 
 ## DevBIN Message Format
 
@@ -607,4 +607,4 @@ All structural comments in the implementation code are correct and match the act
 
 - [Registering as a Data Source](RegisteringAsADataSource) - General information about data source registration
 - [StatePublisher SysMod](RaftStatePublisherSysMod) - Publication and subscription system
-- [DeviceManager SysMod](RaftDeviceManagerSysMod) - DeviceManager features and API
+- [DeviceManager SysMod](DeviceManager) - DeviceManager features and API
