@@ -354,6 +354,7 @@ Complete configuration for scanning with multiplexers:
 
 ## Related Documentation
 
+- [I2C Bus](I2CBus) - I2C bus configuration and bus worker task overview
 - [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling) - How device types are identified and data is retrieved
 - [Device Data Publishing](DeviceDataPublishing) - How device data is published
 - [DeviceManager SysMod](DeviceManager) - DeviceManager features and API

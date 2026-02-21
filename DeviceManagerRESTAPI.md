@@ -121,48 +121,50 @@ Other failure reasons:
 ## 2. `/devman/cmdraw`
 
 **Description**:  
-This endpoint allows raw commands to be sent to a device on a specified bus. It can be used to send low-level control commands to devices, such as writing specific data to a device register.
+Sends a raw command to a device on a specified bus. Can write bytes and/or read bytes back. The device can be identified either by a canonical `deviceid` string or by separate `bus` and `addr` parameters — both options are supported.
 
 **Method**: `GET`
 
 ### URL Parameters:
 
-| Parameter | Type   | Required | Description                                                     |
+| Parameter | Type | Required | Description |
 |-|-|-|-|
-| `bus` | string | Yes | The name of the bus where the device is located. |
-| `addr` | string | Yes | The address of the device on the bus. |
-| `hexWr` | string | No | A hex-encoded string representing the data to write to the device. |
-| `numToRd` | int | No | The number of bytes to read from the device. |
+| `deviceid` | string | One of `deviceid` or `bus`+`addr` | Canonical device identifier in the form `<busNumber>_<hexAddr>` (e.g., `1_6a`). Takes precedence if present. |
+| `bus` | string | One of `deviceid` or `bus`+`addr` | Bus name (e.g., `I2CA`) or bus number. |
+| `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `6a` for I2C address 0x6A). |
+| `hexWr` | string | No | Hex-encoded bytes to write to the device. |
+| `numToRd` | int | No | Number of bytes to read back from the device. |
+| `msgKey` | string | No | Optional key for response correlation. |
 
-### Example Request:
+### Example Requests:
 
 ```
-/devman/cmdraw?bus=I2C1&addr=0x3C&hexWr=F00D
+# Option 1: canonical deviceid
+/devman/cmdraw?deviceid=1_6a&hexWr=0F&numToRd=1
+
+# Option 2: bus name and address
+/devman/cmdraw?bus=I2CA&addr=6a&hexWr=0F&numToRd=1
 ```
 
 ### Example Response:
 
 ```json
 {
-    "req":"/devman/cmdraw?bus=I2CA&addr=0x6a",
-    "rslt":"ok"
+    "req": "/devman/cmdraw?bus=I2CA&addr=6a&hexWr=0F&numToRd=1",
+    "rslt": "ok"
 }
 ```
 
-### Response Fields:
-
-- `result`: Indicates the success or failure of the command (`ok`, `error`).
-
 ### Error Responses:
 
-- `failBusMissing`: Missing `bus` parameter.
-- `failMissingAddr`: Missing `addr` parameter.
+- `failBusMissing`: Neither `deviceid` nor `bus` parameter provided.
+- `failMissingAddr`: Neither `deviceid` nor `addr` parameter provided.
 - `failBusNotFound`: The specified bus was not found.
 
 ## 3. `/devman/cmdjson`
 
 **Description**:  
-Routes a JSON command to a specific device. The JSON body must include a `device` field that matches the configured device name or device ID string.
+Routes a JSON command to a specific device. The JSON body must include a `device` field that matches the configured device name or device ID string. The response only indicates whether the command was successfully dispatched; any result from command execution should be obtained via device data updates or separate API calls.
 
 **Method**: `GET`
 
@@ -219,10 +221,10 @@ This endpoint retrieves the bus name from a bus number. Bus numbers start from 1
 - `failInvalidBusNum`: Missing or invalid `busnum` parameter.
 - `failBusNotFound`: The specified bus number was not found.
 
-## 5. `/devman/setpollinterval`
+## 5. `/devman/devconfig`
 
 **Description**:  
-This endpoint sets the polling interval for a bus-connected device. Only works for devices connected via a bus (I2C, Serial, etc.).
+Sets or reads device configuration, currently the polling interval. If `intervalUs` is supplied the interval is updated; the applied interval is always returned in the response. The device can be identified either by a canonical `deviceid` string or by separate `bus` and `addr` parameters — both options are supported.
 
 **Method**: `GET`
 
@@ -230,40 +232,81 @@ This endpoint sets the polling interval for a bus-connected device. Only works f
 
 | Parameter | Type | Required | Description |
 |-|-|-|-|
-| `bus` | string or int | Yes | The bus name (e.g., "I2CA") or bus number. |
-| `device` | string | Yes | The device ID or device address (e.g. "20" or "I2CA_20"). |
-| `intervalMs` | int | Yes | The polling interval in milliseconds. |
+| `deviceid` | string | One of `deviceid` or `bus`+`addr` | Canonical device identifier in the form `<busNumber>_<hexAddr>` (e.g., `1_3c`). Takes precedence if present. |
+| `bus` | string or int | One of `deviceid` or `bus`+`addr` | Bus name (e.g., `I2CA`) or bus number. |
+| `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `3c` for I2C address 0x3C). |
+| `intervalUs` | int | No | New polling interval in **microseconds**. Omit to read the current interval without changing it. |
 
-### Example Request:
-
-```
-/devman/setpollinterval?bus=I2CA&device=20&intervalMs=50
-```
-
-or
+### Example Requests (set interval):
 
 ```
-/devman/setpollinterval?device=1_20&intervalMs=50
+# Option 1: canonical deviceid
+/devman/devconfig?deviceid=1_3c&intervalUs=50000
+
+# Option 2: bus name and address
+/devman/devconfig?bus=I2CA&addr=3c&intervalUs=50000
+```
+
+### Example Request (read interval):
+
+```
+/devman/devconfig?bus=I2CA&addr=3c
 ```
 
 ### Example Success Response:
 
 ```json
 {
-    "req": "devman/setpollinterval?bus=I2CA&device=20&intervalMs=50",
-    "rslt": "ok"
+    "req": "devman/devconfig?bus=I2CA&addr=3c&intervalUs=50000",
+    "rslt": "ok",
+    "deviceID": "1_60",
+    "pollIntervalUs": 50000
 }
 ```
 
 ### Error Responses:
 
-- `failBusMissing`: Missing `bus` parameter.
-- `failDeviceMissing`: Missing `device` parameter.
-- `failInvalidInterval`: Missing or invalid `intervalMs` parameter.
-- `failDeviceNotFound`: The specified device was not found.
+- `failBusMissing`: Neither `deviceid` nor `bus` parameter provided.
 - `failBusNotFound`: The specified bus was not found.
+- `failMissingAddr`: Neither `deviceid` nor `addr` parameter provided.
+- `failInvalidInterval`: `intervalUs` was provided but is zero or invalid.
+- `failUnsupportedBus`: The bus does not support polling interval configuration.
 
-## 6. `/devman/demo`
+## 6. `/slotcontrol/setrate`
+
+**Description**:  
+Sets the sample rate for a specific slot. An optional `addr` filter restricts the update to a device with the given address on that slot.
+
+**Method**: `GET`
+
+### URL Path Format:
+
+```
+/slotcontrol/setrate/<slotNumber>/<rateHz>
+```
+
+| Path Segment | Type | Description |
+|-|-|-|
+| `slotNumber` | int | The slot index to configure. |
+| `rateHz` | int | The desired sample rate in Hz. |
+
+### URL Parameters:
+
+| Parameter | Type | Required | Description |
+|-|-|-|-|
+| `addr` | string | No | Filter to a specific device address. Plain hex without `0x` prefix (e.g., `25` for address 0x25). A `0x` prefix is also tolerated. |
+
+### Example Requests:
+
+```
+# Set rate for all devices in slot 2
+/slotcontrol/setrate/2/10
+
+# Set rate for the device at address 0x25 only
+/slotcontrol/setrate/2/10?addr=25
+```
+
+## 7. `/devman/demo`
 
 **Description**:  
 Starts a demo device instance (if enabled) with a configurable sample rate, duration, and offline behavior. Useful for testing pipelines without real hardware.

@@ -60,7 +60,9 @@ When constructed normally (in RaftCoreApp for instance) the DeviceManager is con
 
 ## RaftI2C Devices
 
-RaftI2C scans I2C buses to detect devices, including those connected through bus multiplexers. Scanning uses priority-based address ordering for efficient detection and supports device hot-swapping. For detailed information about the scanning process, priority lists, multiplexer handling, and bus stuck recovery, see [I2C Device Scanning](I2CDeviceScanning).
+RaftI2C scans I2C buses to detect devices, including those connected through bus multiplexers. For configuration of the I2C bus itself (pins, frequency, multiplexers, task parameters, etc.) see [I2C Bus](I2CBus).
+
+Scanning uses priority-based address ordering for efficient detection and supports device hot-swapping. For detailed information about the scanning process, priority lists, multiplexer handling, and bus stuck recovery, see [I2C Device Scanning](I2CDeviceScanning).
 
 After devices are detected through scanning, DeviceManager identifies device types, initializes devices, and polls them for data at configured intervals. Device type records define how to identify, initialize, and poll each supported device type.
 

@@ -50,7 +50,7 @@ DeviceTypeRecordDynamic devTypeRec(
     "0x48,0x49",                        // I2C addresses
     "0x00=0x1234",                      // Detection (WHO_AM_I)
     "0x01=0x80",                        // Initialization
-    "c=01=r6&i=100&s=10",              // Polling info
+    "c=01=r6&i=100&s=10",               // Polling info
     6,                                  // Poll data size
     "{\"name\":\"Custom\",\"desc\":\"Custom Sensor\"}", // Device info JSON
     myDecodeFunction                    // Decode function
@@ -352,7 +352,7 @@ Poll intervals are device-specific and optimized for:
 
 ### Setting polling rate from API
 
-A REST API devman/setpollinterval is available to set the polling interval for a device by address.
+The REST API endpoint `devman/devconfig` can be used to set or read the polling interval for a device by address. The `intervalUs` parameter specifies the interval in microseconds. See [DeviceManager REST API](DeviceManagerRESTAPI#5-devmandevconfig) for details.
 
 ### Partial Polling
 
@@ -598,6 +598,7 @@ GET /devman/typeinfo?type=LSM6DS
 
 ## Related Documentation
 
+- [I2C Bus](I2CBus) - I2C bus configuration and bus worker task overview
 - [I2C Device Scanning](I2CDeviceScanning) - How devices are detected on the bus
 - [Device Data Publishing](DeviceDataPublishing) - How device data is published
 - [DeviceManager SysMod](DeviceManager) - DeviceManager features and API

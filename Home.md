@@ -63,8 +63,9 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 - [NetworkManager](RaftNetworkManagerSysMod)
 - [BLEManager](RaftBLEManagerSysMod)
 - [DeviceManager](DeviceManager)
-  - [I2C Device Scanning](I2CDeviceScanning)
-  - [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling)
+  - [I2C Bus](I2CBus)
+    - [I2C Device Scanning](I2CDeviceScanning)
+    - [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling)
   - [Device Data Publishing](DeviceDataPublishing)
   - [MotorController Device](MotorControllerDevice)
 - [StatePublisher](RaftStatePublisherSysMod)
@@ -80,4 +81,8 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 ## Raft Configuration Details
 
 - [Top Level Configuration](TopLevelSysTypeConfig)
+
+## Build System
+
+- [Local Raft Development Libraries (raftdevlibs)](LocalRaftLibraries)
 
