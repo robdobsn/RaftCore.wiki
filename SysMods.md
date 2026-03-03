@@ -33,7 +33,7 @@ The RaftSysMod base class defines the common interface used by the SysManager an
 - setup(): one-time initialization called by the SysManager during system setup.
 - postSetup(): called once after all SysMods have completed setup; use this for cross-module wiring that requires other SysMods to be ready.
 - loop(): frequent cooperative processing; keep it short to avoid starving other SysMods.
-- addRestAPIEndpoints(): register REST endpoints with the system REST endpoint manager.
+- addRestAPIEndpoints(): register REST endpoints with the system REST endpoint manager. See [REST API Endpoints](RaftRestAPIEndpoints) for detailed documentation.
 - addCommsChannels(): register communications channels with the communications core.
 - isBusy(): override to indicate long-running activity so the system can show or manage busy state.
 

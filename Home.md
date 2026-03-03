@@ -77,6 +77,7 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 ## Raft Core API
 
 - [Raft Core API](RaftCoreAPI)
+- [REST API Endpoints](RaftRestAPIEndpoints) - How to add REST API endpoints from SysMods
 
 ## Raft Configuration Details
 

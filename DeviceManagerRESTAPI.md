@@ -224,7 +224,7 @@ This endpoint retrieves the bus name from a bus number. Bus numbers start from 1
 ## 5. `/devman/devconfig`
 
 **Description**:  
-Sets or reads device configuration, currently the polling interval. If `intervalUs` is supplied the interval is updated; the applied interval is always returned in the response. The device can be identified either by a canonical `deviceid` string or by separate `bus` and `addr` parameters — both options are supported.
+Configure polling parameters for a bus device at runtime. Supports setting the polling interval and the number of buffered samples. The device can be identified either by a canonical `deviceid` string or by separate `bus` and `addr` parameters — both options are supported. The response always includes the current values of both `pollIntervalUs` and `numSamples` for the device, regardless of which parameters were changed.
 
 **Method**: `GET`
 
@@ -232,45 +232,65 @@ Sets or reads device configuration, currently the polling interval. If `interval
 
 | Parameter | Type | Required | Description |
 |-|-|-|-|
-| `deviceid` | string | One of `deviceid` or `bus`+`addr` | Canonical device identifier in the form `<busNumber>_<hexAddr>` (e.g., `1_3c`). Takes precedence if present. |
+| `deviceid` | string | One of `deviceid` or `bus`+`addr` | Canonical device identifier in the form `<busNumber>_<hexAddr>` (e.g., `1_25`). Takes precedence if present. |
 | `bus` | string or int | One of `deviceid` or `bus`+`addr` | Bus name (e.g., `I2CA`) or bus number. |
-| `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `3c` for I2C address 0x3C). |
-| `intervalUs` | int | No | New polling interval in **microseconds**. Omit to read the current interval without changing it. |
+| `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `25` for I2C address 0x25). |
+| `intervalUs` | int | No | Polling interval in **microseconds**. Must be > 0. |
+| `numSamples` | int | No | Number of poll result samples the device buffers. Must be > 0. Changing this clears any previously buffered samples. |
 
-### Example Requests (set interval):
+At least one configuration parameter (`intervalUs` or `numSamples`) should be provided, though the endpoint can also be used to read current values without changing them.
 
+### Example Requests:
+
+**Set polling interval only:**
 ```
-# Option 1: canonical deviceid
-/devman/devconfig?deviceid=1_3c&intervalUs=50000
-
-# Option 2: bus name and address
-/devman/devconfig?bus=I2CA&addr=3c&intervalUs=50000
+/devman/devconfig?deviceid=1_25&intervalUs=50000
 ```
 
-### Example Request (read interval):
-
+**Set number of buffered samples only:**
 ```
-/devman/devconfig?bus=I2CA&addr=3c
+/devman/devconfig?deviceid=1_25&numSamples=10
+```
+
+**Set both at once:**
+```
+/devman/devconfig?bus=I2CA&addr=25&intervalUs=50000&numSamples=5
+```
+
+**Read current configuration:**
+```
+/devman/devconfig?bus=I2CA&addr=25
 ```
 
 ### Example Success Response:
 
 ```json
 {
-    "req": "devman/devconfig?bus=I2CA&addr=3c&intervalUs=50000",
+    "req": "devman/devconfig?bus=I2CA&addr=25&intervalUs=50000&numSamples=5",
     "rslt": "ok",
-    "deviceID": "1_60",
-    "pollIntervalUs": 50000
+    "deviceID": "1_25",
+    "pollIntervalUs": 50000,
+    "numSamples": 5
 }
 ```
 
 ### Error Responses:
 
-- `failBusMissing`: Neither `deviceid` nor `bus` parameter provided.
-- `failBusNotFound`: The specified bus was not found.
-- `failMissingAddr`: Neither `deviceid` nor `addr` parameter provided.
-- `failInvalidInterval`: `intervalUs` was provided but is zero or invalid.
-- `failUnsupportedBus`: The bus does not support polling interval configuration.
+| Error | Cause |
+|-------|-------|
+| `failAddrMissing` | No `deviceid` or `addr` parameter provided |
+| `failBusMissing` | Using `addr` style but no `bus` parameter provided |
+| `failBusNotFound` | Bus name or number does not exist |
+| `failInvalidDeviceID` | Device ID could not be parsed |
+| `failInvalidInterval` | `intervalUs` is 0 |
+| `failInvalidNumSamples` | `numSamples` is 0 |
+| `failUnsupportedBus` | The bus does not support the requested operation, or the device was not found on the bus |
+
+### Notes:
+
+- `numSamples` corresponds to the `"s"` field in the device's `pollInfo` configuration. Changing it at runtime overrides the value from the `DeviceTypeRecord`.
+- Changing `numSamples` clears all previously buffered poll data for the device.
+- Both parameters are backward-compatible additions; existing clients that omit them are unaffected.
 
 ## 6. `/slotcontrol/setrate`
 

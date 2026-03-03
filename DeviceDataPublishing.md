@@ -6,6 +6,16 @@ The DeviceManager automatically publishes device data through the StatePublisher
 - `devjson` is human readable and good for debugging, it is relatively inefficient though
 - `devbin` is a binary format, more efficient and is better for production
 
+Both formats support three device states:
+
+| State | Value | Description |
+|-------|-------|-------------|
+| Online | 1 | Device is currently responding on the bus |
+| Offline | 0 | Device was previously online but is no longer responding (may come back) |
+| Pending Deletion | 2 | Device is offline and marked for removal — this is the **final message** for the device |
+
+See [Device State Lifecycle](#device-state-lifecycle) for the full state transition diagram.
+
 ## Data Source Registration
 
 DeviceManager registers as a data source during its `postSetup()` phase. For each publication topic, two callback functions are provided:
@@ -18,8 +28,8 @@ DeviceManager registers as a data source during its `postSetup()` phase. For eac
 ```cpp
 // Register JSON data source
 getSysManager()->registerDataSource("Publish", "devjson", 
-    [this](const char* messageName, CommsChannelMsg& msg) {
-        String statusStr = getDevicesDataJSON();
+    [this](const char* messageName, CommsChannelMsg& msg, uint16_t topicIndex) {
+        String statusStr = getDevicesDataJSON(topicIndex);
         msg.setFromBuffer((uint8_t*)statusStr.c_str(), statusStr.length());
         return true;
     },
@@ -30,8 +40,8 @@ getSysManager()->registerDataSource("Publish", "devjson",
 
 // Register binary data source
 getSysManager()->registerDataSource("Publish", "devbin", 
-    [this](const char* messageName, CommsChannelMsg& msg) {
-        std::vector<uint8_t> binaryData = getDevicesDataBinary();
+    [this](const char* messageName, CommsChannelMsg& msg, uint16_t topicIndex) {
+        std::vector<uint8_t> binaryData = getDevicesDataBinary(topicIndex);
         msg.setFromBuffer(binaryData.data(), binaryData.size());
         return true;
     },
@@ -47,7 +57,7 @@ getSysManager()->registerDataSource("Publish", "devbin",
 |-----------|------|-------------|
 | Module Name | `const char*` | The SysMod name to register with (`"Publish"` for StatePublisher) |
 | Topic Name | `const char*` | Publication topic identifier (`"devjson"` or `"devbin"`) |
-| Message Generator | Lambda/Function | Callback that generates the message data when publication is triggered |
+| Message Generator | Lambda/Function | Callback that generates the message data when publication is triggered. Receives the `topicIndex` assigned by the StatePublisher so it can be embedded in the output. |
 | State Detector | Lambda/Function | Callback that computes a hash to detect data changes |
 
 ## Message Generator Callbacks
@@ -57,15 +67,15 @@ The message generator callback is invoked by StatePublisher when it's time to pu
 ### DevJSON Message Generator
 
 ```cpp
-[this](const char* messageName, CommsChannelMsg& msg) {
-    String statusStr = getDevicesDataJSON();
+[this](const char* messageName, CommsChannelMsg& msg, uint16_t topicIndex) {
+    String statusStr = getDevicesDataJSON(topicIndex);
     msg.setFromBuffer((uint8_t*)statusStr.c_str(), statusStr.length());
     return true;
 }
 ```
 
 **Process:**
-1. Calls `getDevicesDataJSON()` to generate a JSON string with current device data
+1. Calls `getDevicesDataJSON(topicIndex)` to generate a JSON string with the topic index and current device data
 2. Converts the string to a byte buffer
 3. Stores the buffer in the message object
 4. Returns `true` to indicate success
@@ -75,15 +85,15 @@ The JSON format uses **bus numbers** (integers) as first-level keys, with device
 ### DevBIN Message Generator
 
 ```cpp
-[this](const char* messageName, CommsChannelMsg& msg) {
-    std::vector<uint8_t> binaryData = getDevicesDataBinary();
+[this](const char* messageName, CommsChannelMsg& msg, uint16_t topicIndex) {
+    std::vector<uint8_t> binaryData = getDevicesDataBinary(topicIndex);
     msg.setFromBuffer(binaryData.data(), binaryData.size());
     return true;
 }
 ```
 
 **Process:**
-1. Calls `getDevicesDataBinary()` to generate a compact binary representation
+1. Calls `getDevicesDataBinary(topicIndex)` to generate a compact binary representation including the topic index
 2. Stores the binary data directly in the message object
 3. Returns `true` to indicate success
 
@@ -269,7 +279,7 @@ Each device object contains the following fields:
 |-------|------|-------------|---------|
 | `x` | string | Hex-encoded device poll payload (same bytes as `pollData` in the devbin record) | `"fb2305e0"` |
 | `t` | integer | Timestamp in milliseconds (device-local, wraps at approximately 49 days) | `123401` |
-| `_o` | number | Online status (1 = online, 0 = offline) | `1` |
+| `_o` | integer | Online state: `1` = online, `0` = offline, `2` = pending deletion (see [Device States](#device-state-lifecycle)) | `1` |
 | `_i` | number | Device type index — use the DeviceTypeRecords API or `/devman/typeinfo` to resolve to a device type name and decode schema | `16` |
 | `_s` | object | (Optional) Bus-level status information | See Bus Status below |
 
@@ -409,7 +419,8 @@ To decode a devjson message:
 6. **Extract Device Metadata**:
    - Parse address from the hex string key (e.g. `"36"` → I2C address 0x36, `"6a"` → I2C address 0x6A)
    - Get device type index from `_i` field
-   - Get online status from `_o` field
+   - Get online state from `_o` field (`0` = offline, `1` = online, `2` = pending deletion)
+   - If `_o` is `2`, this is the final message for the device — remove it from tracking
    - Get timestamp from `t` field (milliseconds)
 
 7. **Get Device Type Schema**: Call `/devman/typeinfo` API to get the poll response schema for the device type — this provides the attribute definitions needed to decode the `x` data
@@ -464,8 +475,10 @@ Offset  Size  Field
 0       2     recordLen   uint16 big-endian
                           Number of bytes that follow (= record body size).
                           Minimum value is 7.
-2       1     busInfo     Bits [7]   : 1 = device online, 0 = offline
-                          Bits [6:0] : bus number
+2       1     busInfo     Bit  [7]   : 1 = device online, 0 = offline
+                          Bit  [6]   : 1 = pending deletion, 0 = normal
+                          Bits [5:4] : reserved (should be 0)
+                          Bits [3:0] : bus number (0–15)
                                        0 = directly connected (not on a bus)
                                        1… = bus index (matches devjson outer key)
 3       4     address     uint32 big-endian
@@ -484,26 +497,37 @@ Offset  Size  Field
 
 ### busInfo Byte Encoding
 
-The `busInfo` byte packs two fields:
+The `busInfo` byte packs the following fields:
 
 ```
-Bit 7    Bits 6-0
-  |      |
-  |      +--- Bus Number (0-127); 0 = directly connected
-  |
-  +---------- Online Flag (1 = online, 0 = offline)
+Bit 7    Bit 6    Bits 5-4   Bits 3-0
+  |        |        |          |
+  |        |        |          +--- Bus Number (0-15); 0 = directly connected
+  |        |        +-------------- Reserved (should be 0)
+  |        +----------------------- Pending Deletion Flag (1 = pending deletion)
+  +-------------------------------- Online Flag (1 = online, 0 = offline)
 ```
 
 **Examples:**
-- `0x81` (129 decimal) = Bus 1, Online
-- `0x01` (1 decimal) = Bus 1, Offline
-- `0x82` (130 decimal) = Bus 2, Online
+- `0x81` (binary `10000001`) = Bus 1, Online
+- `0x01` (binary `00000001`) = Bus 1, Offline
+- `0x82` (binary `10000010`) = Bus 2, Online
+- `0x41` (binary `01000001`) = Bus 1, Pending Deletion
 
 **Extraction:**
 ```cpp
-busNumber = busInfoByte & 0x7F;           // Bits 6:0
-isOnline  = (busInfoByte & 0x80) != 0;   // Bit 7
+busNumber        = busInfoByte & 0x0F;           // Bits 3:0
+isOnline         = (busInfoByte & 0x80) != 0;    // Bit 7
+isPendingDeletion = (busInfoByte & 0x40) != 0;   // Bit 6
 ```
+
+**Interpreting device state from the flags:**
+
+| `isOnline` | `isPendingDeletion` | State | Action |
+|------------|---------------------|-------|--------|
+| `true`     | `false`             | Online | Process poll data normally |
+| `false`    | `false`             | Offline | Device unavailable, may return |
+| `false`    | `true`              | Pending Deletion | Remove device from tracking — final message |
 
 ### Example Frame Breakdown
 
@@ -590,8 +614,10 @@ To decode a devbin frame:
    a. **Read recordLen** (2 bytes, big-endian) — this is the size of the record body (bytes that follow, not including the 2 length bytes). Minimum valid value is 7.
 
    b. **Extract busInfo** (1 byte)
-      - Bus number = `byte & 0x7F`
-      - Online status = `(byte & 0x80) != 0`
+      - Bus number = `byte & 0x0F`
+      - Online flag = `(byte & 0x80) != 0`
+      - Pending deletion flag = `(byte & 0x40) != 0`
+      - If pending deletion is set, this is the final message for this device — remove it from tracking
 
    c. **Extract address** (4 bytes, big-endian)
 
@@ -619,13 +645,15 @@ def decode_devbin(frame: bytes) -> dict:
         body       = frame[offset + 2 : offset + 2 + record_len]
         bus_info   = body[0]
         is_online  = bool(bus_info & 0x80)
-        bus_number = bus_info & 0x7F
+        is_pending_deletion = bool(bus_info & 0x40)
+        bus_number = bus_info & 0x0F
         address    = int.from_bytes(body[1:5], 'big')
         dev_type   = int.from_bytes(body[5:7], 'big')
         poll_data  = body[7:]
         records.append({
             "bus": bus_number, "addr": address,
             "devType": dev_type, "online": is_online,
+            "pendingDeletion": is_pending_deletion,
             "data": poll_data,
         })
         offset += 2 + record_len
@@ -641,9 +669,9 @@ def decode_devbin(frame: bytes) -> dict:
 | **Parsing** | JSON parser + hex conversion | Direct binary parsing |
 | **Best For** | WiFi, WebSockets, debugging | BLE, serial, bandwidth-constrained |
 | **Frame header** | `_t` (integer) + `_v` (integer) top-level fields | 1-byte magic/version + 1-byte topic index |
-| **Bus Number** | Decimal string key | Bits [6:0] of `busInfo` byte |
+| **Bus Number** | Decimal string key | Bits [3:0] of `busInfo` byte |
 | **Device Address** | Lowercase hex string, no `0x` prefix | 32-bit big-endian integer |
-| **Online Status** | `_o` field (0 or 1) | Bit [7] of `busInfo` byte |
+| **Online Status** | `_o` field (0 = offline, 1 = online, 2 = pending deletion) | Bit [7] (online) + Bit [6] (pending deletion) of `busInfo` byte |
 | **Device Type** | `_i` field | 16-bit big-endian `devTypeIdx` |
 | **Payload** | `x` field (hex string) + `t` field (ms timestamp) | Raw `pollData` bytes (includes timestamp) |
 
@@ -663,6 +691,58 @@ For the same two devices:
 ```
 
 The binary format is approximately **5× smaller** for this example, with even greater savings for larger messages.
+
+## Device State Lifecycle
+
+Devices published via `devjson` and `devbin` follow this state lifecycle:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                                                                 │
+│  ┌─────────┐     responds      ┌────────┐                      │
+│  │ INITIAL │ ─────────────────►│ ONLINE │◄─────────────┐       │
+│  └─────────┘                   └────────┘              │       │
+│       │                            │                   │       │
+│       │ no response                │ no response       │       │
+│       │                            │ (timeout)         │       │
+│       ▼                            ▼                   │       │
+│  ┌─────────────┐              ┌─────────┐              │       │
+│  │ (discarded) │              │ OFFLINE │──────────────┘       │
+│  └─────────────┘              └─────────┘   responds           │
+│                                    │                           │
+│                                    │ cleanup timer             │
+│                                    ▼                           │
+│                          ┌──────────────────┐                  │
+│                          │ PENDING_DELETION │                  │
+│                          └──────────────────┘                  │
+│                                    │                           │
+│                                    │ published to clients      │
+│                                    │ then removed              │
+│                                    ▼                           │
+│                             ┌──────────┐                       │
+│                             │ (deleted)│                       │
+│                             └──────────┘                       │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### State Descriptions
+
+| State | `_o` / flags | Description |
+|-------|-------------|-------------|
+| **Online** | `_o=1` / `isOnline=true` | Device is responding normally. Poll data in the `x` / `pollData` field should be processed. |
+| **Offline** | `_o=0` / `isOnline=false, isPendingDeletion=false` | Device stopped responding but may come back. Keep the device in the UI but mark it as unavailable. |
+| **Pending Deletion** | `_o=2` / `isPendingDeletion=true` | Device is offline and will be removed from firmware tracking. This is the **final message** for this device — clients should remove it from their UI and tracking data. |
+
+### Important Notes
+
+1. **Final Message**: When `_o=2` (JSON) or `isPendingDeletion=true` (binary), this is the **final message** for that device. The device will be removed from firmware tracking and no further messages will be sent.
+
+2. **Cleanup Timing**: The firmware sends the pending deletion message before removing the device, giving clients time to update their UI and clean up resources.
+
+3. **Re-connection**: If a device with the same address comes back online after deletion, it will be treated as a new device and will go through the identification process again.
+
+4. **Bus 0**: Direct-connected devices (not on a bus) use bus number `0`.
 
 ## Related Documentation
 

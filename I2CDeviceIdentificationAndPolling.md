@@ -350,9 +350,13 @@ Poll intervals are device-specific and optimized for:
 - Status checks
 - Battery monitors
 
-### Setting polling rate from API
+### Setting polling configuration from API
 
-The REST API endpoint `devman/devconfig` can be used to set or read the polling interval for a device by address. The `intervalUs` parameter specifies the interval in microseconds. See [DeviceManager REST API](DeviceManagerRESTAPI#5-devmandevconfig) for details.
+The REST API endpoint `devman/devconfig` can be used to configure polling parameters for a device at runtime:
+- `intervalUs` - sets the polling interval in microseconds
+- `numSamples` - sets the number of buffered poll samples (changing this clears buffered data)
+
+See [DeviceManager REST API](DeviceManagerRESTAPI#5-devmandevconfig) for details.
 
 ### Partial Polling
 
