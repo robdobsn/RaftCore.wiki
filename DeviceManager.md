@@ -53,7 +53,7 @@ Device data publishing uses a state-hash mechanism that combines bus timestamps 
 
 DeviceManager supports various device types. Some devices have dedicated documentation:
 
-- [MotorController Device](MotorControllerDevice) - Multi-axis motor control with REST API and JSON commands
+- [MotorControl Device](RaftMotorControlOverview) - Multi-axis motor control with REST API and JSON commands
 
 ## DeviceManager Settings
 When constructed normally (in RaftCoreApp for instance) the DeviceManager is configured using the contents of the SysTypes key `DevMan`. The settings available to configure DeviceManager are described in [Device Manager Settings](DeviceManagerSettings)
