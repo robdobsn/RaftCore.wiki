@@ -198,6 +198,8 @@ Note that littlefs (the default file system for raft) supports folders.
 
 This folder is used for the web user-interface. Currently the build system assumes that npm install followed by npm run build will be used to build the web UI. This has been used successfully for web UIs built using react and packaged using [parcel](https://parceljs.org/) (which has quite a low output file-size).
 
+For a detailed description of how the build system processes SysType folders, merges Common and SysType-specific files, and generates the file system image, see [Raft Build Process](RaftBuildProcess).
+
 To enable this build process, uncomment lines at the bottom of the features.cmake file in the systypes/Common folder ...
 
 ```toml
