@@ -62,6 +62,7 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 
 - [NetworkManager](RaftNetworkManagerSysMod)
 - [BLEManager](RaftBLEManagerSysMod)
+- [Remote Logging (RaftRemote)](RaftRemoteLogging)
 - [DeviceManager](DeviceManager)
   - [I2C Bus](I2CBus)
     - [I2C Device Scanning](I2CDeviceScanning)

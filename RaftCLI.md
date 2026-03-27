@@ -1,6 +1,6 @@
 # Raft command-line interface (CLI)
 
-The RaftCLI project installs an executable program on your machine called `raft`. It is a wrapper around the Espressif ESP IDF build tools and provides a consistent developer experience for scaffolding, building, flashing, monitoring and OTA update of Raft applications.
+The RaftCLI project installs an executable program on your machine called `raft`. It is partly a wrapper around the Espressif ESP IDF build tools and also provides a consistent developer experience for scaffolding, building, flashing, serial monitoring, remote logging and OTA update of Raft applications.
 
 ## What RaftCLI does
 
@@ -10,7 +10,9 @@ RaftCLI handles the following tasks so you don't have to interact with ESP IDF d
 - **Build method selection** — automatically chooses Docker or native ESP IDF, with options to override
 - **ESP IDF version matching** — reads the required ESP IDF version from the project's `Dockerfile` and locates a matching local installation for native builds
 - **Build invocation** — calls `idf.py -B build/<SysType> build` with the correct environment
-- **Flash and monitor** — uses `esptool` for flashing and provides a built-in serial monitor with command history and auto-reconnect
+- **Flash** — uses `esptool` for flashing
+- **Serial Monitor** provides a built-in serial monitor with command history and auto-reconnect
+- **Remote Logging** provides logging and command handling over an IP (WiFi, etc) link directly to the terminal
 - **OTA update** — sends firmware to a device over WiFi/Ethernet
 
 For a detailed description of each build stage that happens after RaftCLI invokes the build, see [Raft Build Process](RaftBuildProcess).
@@ -38,6 +40,7 @@ python3 -m pip install esptool
 | `raft run` | `raft r` | Build, flash and monitor |
 | `raft flash` | `raft f` | Flash without rebuilding |
 | `raft monitor` | `raft m` | Serial monitor |
+| `raft debug <args>` | `raft d` | Debug over IP |
 | `raft ota <ip>` | `raft o` | Over-the-air firmware update |
 | `raft ports` | `raft p` | List serial ports |
 | `raft esptool <args>` | `raft e` | Run esptool directly |
