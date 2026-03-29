@@ -17,6 +17,7 @@
 | `minMsBetweenSends`  | Minimum time between sending outbound messages (in milliseconds). This can be used to avoid swamping the BLE connection and helps if high priority messages are being sent along with frequent low priority ones.  | `int`  | `50`  |  |
 | `outMsgsInFlightMax`  | Maximum number of outbound messages in flight at a time.  | `int`  | `10`  |  |
 | `outMsgsInFlightMs`  | Timeout for outbound messages in flight (milliseconds).  | `int`  | `500`  |   |
+| `outQResvNonPub`  | Number of queue slots reserved for non-publish messages. Publish messages are only queued if at least this many slots remain free, ensuring command responses and other high-priority messages are not blocked. Set to 0 to allow publish to use the full queue. A value >= `outQSize` effectively prevents publish messages from being queued.  | `int`  | `10`  |  |
 | `llPacketTimePref`  | Preferred Link Layer packet time (in microseconds).  | `int`  | `2500`  |  |
 | `llPacketLengthPref`  | Preferred Link Layer packet length.  | `int`  | `251`  |  |
 | `advIntervalMs`  | BLE advertising interval (in milliseconds). Selecting a longer advertising interval reduces power consumption which can be important when running on batteries.  | `int`  | `0` (uses NimBLE default)  |   |
