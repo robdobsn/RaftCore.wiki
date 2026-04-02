@@ -224,7 +224,7 @@ This endpoint retrieves the bus name from a bus number. Bus numbers start from 1
 ## 5. `/devman/devconfig`
 
 **Description**:  
-Configure polling parameters for a bus device at runtime. Supports setting the polling interval and the number of buffered samples. The device can be identified either by a canonical `deviceid` string or by separate `bus` and `addr` parameters — both options are supported. The response always includes the current values of both `pollIntervalUs` and `numSamples` for the device, regardless of which parameters were changed.
+Configure polling parameters for a bus device at runtime. Supports setting the polling interval, the number of buffered samples, and the I2C bus speed override for polls. The device can be identified either by a canonical `deviceid` string or by separate `bus` and `addr` parameters — both options are supported. The response always includes the current values of `pollIntervalUs`, `numSamples`, `busHz`, and `busHzSlots` for the device, regardless of which parameters were changed.
 
 **Method**: `GET`
 
@@ -237,8 +237,10 @@ Configure polling parameters for a bus device at runtime. Supports setting the p
 | `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `25` for I2C address 0x25). |
 | `intervalUs` | int | No | Polling interval in **microseconds**. Must be > 0. |
 | `numSamples` | int | No | Number of poll result samples the device buffers. Must be > 0. Changing this clears any previously buffered samples. |
+| `busHz` | int | No | I2C bus speed in Hz for this device's polls. Set to `0` to revert to the default bus speed. Common values: `100000` (100 kHz), `400000` (400 kHz). |
+| `busHzSlots` | string | No | Comma-separated list of slot numbers (0–63) to which `busHz` applies. Omit to keep the current slot mask. Set to empty or `0` to apply to all slots. Example: `4,5,6`. |
 
-At least one configuration parameter (`intervalUs` or `numSamples`) should be provided, though the endpoint can also be used to read current values without changing them.
+At least one configuration parameter (`intervalUs`, `numSamples`, `busHz`, or `busHzSlots`) should be provided, though the endpoint can also be used to read current values without changing them.
 
 ### Example Requests:
 
@@ -257,6 +259,21 @@ At least one configuration parameter (`intervalUs` or `numSamples`) should be pr
 /devman/devconfig?bus=I2CA&addr=25&intervalUs=50000&numSamples=5
 ```
 
+**Set bus speed override for all slots:**
+```
+/devman/devconfig?deviceid=1_6a&busHz=400000
+```
+
+**Set bus speed override for specific slots only:**
+```
+/devman/devconfig?deviceid=1_6a&busHz=400000&busHzSlots=4,5,6
+```
+
+**Revert to default bus speed:**
+```
+/devman/devconfig?deviceid=1_6a&busHz=0
+```
+
 **Read current configuration:**
 ```
 /devman/devconfig?bus=I2CA&addr=25
@@ -270,9 +287,15 @@ At least one configuration parameter (`intervalUs` or `numSamples`) should be pr
     "rslt": "ok",
     "deviceID": "1_25",
     "pollIntervalUs": 50000,
-    "numSamples": 5
+    "numSamples": 5,
+    "busHz": 400000,
+    "busHzSlots": [4, 5, 6]
 }
 ```
+
+Notes on `busHz` and `busHzSlots` in the response:
+- `busHz` is `0` when no bus speed override is set (default bus speed is used)
+- `busHzSlots` is an empty array `[]` when the override applies to all slots
 
 ### Error Responses:
 
@@ -290,7 +313,9 @@ At least one configuration parameter (`intervalUs` or `numSamples`) should be pr
 
 - `numSamples` corresponds to the `"s"` field in the device's `pollInfo` configuration. Changing it at runtime overrides the value from the `DeviceTypeRecord`.
 - Changing `numSamples` clears all previously buffered poll data for the device.
-- Both parameters are backward-compatible additions; existing clients that omit them are unaffected.
+- `busHz` corresponds to the `"h"` field in the device's `pollInfo` configuration. When set, the I2C bus speed is changed to this value before each poll of the device and restored to the default afterwards.
+- `busHzSlots` corresponds to the `"hSlots"` field. It limits which multiplexer slots the bus speed override applies to. This is useful when different slots have different electrical characteristics (e.g. cable length, capacitance).
+- All parameters are backward-compatible additions; existing clients that omit them are unaffected.
 
 ## 6. `/slotcontrol/setrate`
 

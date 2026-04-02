@@ -247,7 +247,7 @@ Polling retrieves data from identified, initialized devices at regular intervals
 Poll information is specified in the device type record's `pollInfo` field:
 
 ```
-pollInfo: "c=writeHex=readSpec&writeHex=readSpec&...&i=intervalUs&s=numSamples"
+pollInfo: "c=writeHex=readSpec&writeHex=readSpec&...&i=intervalUs&s=numSamples&h=busHz"
 ```
 
 **Parameters:**
@@ -257,6 +257,8 @@ pollInfo: "c=writeHex=readSpec&writeHex=readSpec&...&i=intervalUs&s=numSamples"
 | `c` | Command specs | Write/read sequences | `01=r6` |
 | `i` | Interval | Poll interval in microseconds | `i=100000` (100ms) |
 | `s` | Samples | Number of results to store | `s=10` |
+| `h` or `busHz` | Bus frequency | I2C bus speed in Hz for this device's polls (0 or absent = use default) | `"h":400000` (400 kHz) |
+| `hSlots` or `busHzSlots` | Slot filter | JSON array of slot numbers (0–63) to which `h` applies (absent or empty = all slots). **Requires JSON format pollInfo.** | `"hSlots":[4,5,6]` |
 
 ### Poll Command Format
 
@@ -307,6 +309,39 @@ writeHex=readSpec
 - Interval: 1ms (1000μs)
 - Store: 100 samples (for burst data collection)
 
+**Polling with Custom Bus Speed (compact string format):**
+```json
+{
+    "pollInfo": "c=22=r6&23=r6&i=4800&s=20&h=400000"
+}
+```
+- Command 1: Write 0x22, read 6 bytes
+- Command 2: Write 0x23, read 6 bytes
+- Interval: 4.8ms (~208 Hz)
+- Store: 20 samples
+- Bus speed: 400 kHz for this device's polls (restored to default after each poll)
+- Note: `h` can also be specified as `busHz` in JSON format
+
+**Polling with Bus Speed on Specific Slots:**
+
+Slot filtering requires the JSON object format of pollInfo (e.g. in DeviceTypeRecords.json):
+```json
+{
+    "pollInfo": { "c": "22=r6&23=r6", "i": 4800, "s": 20, "h": 400000, "hSlots": [4, 5, 6] }
+}
+```
+Or using verbose key names:
+```json
+{
+    "pollInfo": { "c": "22=r6&23=r6", "i": 4800, "s": 20, "busHz": 400000, "busHzSlots": [4, 5, 6] }
+}
+```
+- Same polling commands as above
+- Bus speed override only applies when the device is on slot 4, 5, or 6
+- Devices on other slots are polled at the default bus speed
+- This is useful when different slots have different electrical characteristics (e.g. cable length, capacitance)
+- Slot numbers range from 0 to 63; the value is stored internally as a 64-bit bitmask
+
 ### Poll Result Storage
 
 Poll results are stored with timestamps for efficient transmission:
@@ -355,6 +390,13 @@ Poll intervals are device-specific and optimized for:
 The REST API endpoint `devman/devconfig` can be used to configure polling parameters for a device at runtime:
 - `intervalUs` - sets the polling interval in microseconds
 - `numSamples` - sets the number of buffered poll samples (changing this clears buffered data)
+- `busHz` - sets the I2C bus speed in Hz for this device's polls (0 = revert to default)
+- `busHzSlots` - comma-separated list of slot numbers to which `busHz` applies (omit = keep current mask; empty or `0` = all slots)
+
+**Example:** Set 400 kHz bus speed for a device, but only on slots 4, 5, 6:
+```
+GET /devman/devconfig?deviceid=1_6a&busHz=400000&busHzSlots=4,5,6
+```
 
 See [DeviceManager REST API](DeviceManagerRESTAPI#5-devmandevconfig) for details.
 
@@ -468,6 +510,24 @@ Ongoing Polling
 | **Identified** | Type known | Initialized (after init commands) |
 | **Initialized** | Ready for use | Polling (start data collection) |
 | **Polling** | Actively collecting data | Offline (if stops responding) |
+
+### Dynamic Bus Speed
+
+The bus speed can be changed on a per-device basis for polling. When a device has a `busHz` value set (either in its device type record or via the REST API), the system will:
+
+1. Save the current bus frequency before the poll
+2. Switch the I2C bus to the specified frequency
+3. Execute the poll commands
+4. Restore the original bus frequency
+
+This is useful when a device can operate at a higher (or lower) speed than other devices on the same bus. The speed change is done per-poll, so other devices continue to be polled at the default speed.
+
+**Slot Filtering:** The `busHzSlots` parameter allows restricting the speed override to specific multiplexer slots. This is useful when:
+- Different slots have different cable lengths or capacitance
+- Some slots have level shifters with bandwidth limitations
+- Only certain physical locations support higher speeds
+
+When `busHzSlots` is not set (or is empty), the speed override applies to all slots.
 
 ### Polling Rate Optimization
 
