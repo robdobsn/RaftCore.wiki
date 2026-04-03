@@ -1,0 +1,572 @@
+# Device Type Record Format
+
+## Overview
+
+A **Device Type Record** defines everything Raft needs to discover, identify, initialise, poll, decode and control a specific I2C (or BLE) device. Records are stored in `DeviceTypeRecords.json` and are compiled into C++ constant data at build time by `ProcessDevTypeJsonToC.py`.
+
+Each record serves three purposes:
+
+1. **Plug-and-play discovery** — addresses, detection sequences, initialisation commands and polling configuration (documented in [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling)).
+2. **Binary data decoding** — the `devInfoJson` object describes the binary poll-response format so that decoder code can be generated (C++, MicroPython, or JavaScript) and data can be decoded on the fly.
+3. **Device actions** — the `actions` array inside `devInfoJson` describes writable commands (servo angle, LED brightness, sample-rate configuration, etc.) so that clients can discover and send them without hard-coded knowledge of each device.
+
+---
+
+## Top-Level Record Structure
+
+Each key inside the top-level `"devTypes"` object is a device type name. Its value is a record with the following fields:
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `deviceType` | string | yes | Canonical device type name (must match the key) |
+| `addresses` | string | yes | I2C address(es) where this device can appear. Formats: single `"0x6a"`, list `"0x1d,0x53"`, range `"0x10-0x18"` |
+| `detectionValues` | string | yes | Detection (identification) sequence — see [Detection Values](#detection-values) |
+| `initValues` | string | yes | Initialisation write sequence — see [Init Values](#init-values) |
+| `pollInfo` | object | yes | Polling configuration — see [Poll Info](#poll-info) |
+| `scanPriority` | string | no | `"high"` places the device in the fast-scan list. Omit for normal priority |
+| `_notes` | string | no | Human-readable notes (ignored by the build system) |
+| `devInfoJson` | object | yes | Device information and binary format description — see [devInfoJson](#devinfojson) |
+
+### Example (minimal)
+
+```jsonc
+"ADXL313": {
+    "addresses": "0x1d,0x53",
+    "deviceType": "ADXL313",
+    "detectionValues": "0x00=0b1010110100011101",
+    "initValues": "0x2d0c=;0x310a=",
+    "pollInfo": { "c": "0x32=r6", "i": 100, "s": 3 },
+    "scanPriority": "high",
+    "devInfoJson": { /* see below */ }
+}
+```
+
+---
+
+## Detection Values
+
+The `detectionValues` string tells the system how to identify a device after it has been found to be present at an address. Full syntax is documented in [I2C Device Identification and Polling — Detection](I2CDeviceIdentificationAndPolling#detection-record-format).
+
+Key formats:
+
+| Pattern | Meaning | Example |
+|---------|---------|---------|
+| `regAddr=expectedValue` | Write register address, read and compare | `0x0f=0x69,0x6a,0x6c` |
+| `regAddr=0bBITMASK` | Binary mask (`X` = don't care) | `0x0c=0b100001100000XXXX` |
+| multiple `&`-separated | All must match | `0x010F=0xEB&0x0110=0xAA` |
+| `=pNNN` | Pause NNN ms (between steps) | `=p250` |
+| empty string `""` | No detection — accept any device that responds at this address | |
+
+---
+
+## Init Values
+
+The `initValues` string is a `&`-separated list of I2C write (and optional read/pause) operations run once after a device has been identified.
+
+| Pattern | Meaning | Example |
+|---------|---------|---------|
+| `regDataHex=` | Write hex bytes (register + data) | `0x1048` writes 0x48 to register 0x10 |
+| `regDataHex=rN` | Write, then read N bytes | `0x00=r1` clears interrupt by reading |
+| `=pNNN` | Pause NNN milliseconds | `=p250` |
+| `;` or `&` separator | Separates operations | `0x2d0c=;0x310a=` |
+| `regAddr=0bBINARY` | Write binary value | `0x01=0b00010000` |
+
+Operations are executed in order. Pauses are implemented as bar-access times — the bus is not accessed for the specified duration.
+
+---
+
+## Poll Info
+
+The `pollInfo` object (or compact string) describes how and when to read data from the device.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `c` | string | Poll command string — see [Poll Command Format](#poll-command-format) |
+| `i` | number | Poll interval in milliseconds (or microseconds — see note) |
+| `s` | number | Number of poll-result samples to buffer before publishing |
+| `busHz` | number | Override I2C bus speed (Hz) for this device's polls. 0 or absent = default |
+| `busHzSlots` | number[] | Restrict `busHz` override to specific multiplexer slot numbers (0–63). Absent or empty = all slots |
+
+### Poll Command Format
+
+The `c` string contains one or more `&`-separated write/read operations:
+
+| Pattern | Meaning | Example |
+|---------|---------|---------|
+| `regAddr=rN` | Write register address, read N bytes | `0x32=r6` |
+| `=rN` | Read N bytes without writing first | `=r7` |
+| `regDataHex=` | Write only (no read) | `0x0000` |
+| `regAddr=r{expr}` | Variable-length read based on a previous result | `0x3e=r{$0.w12:mask0FFF*2:max240}` |
+
+Variable-length read expressions (used for FIFO devices like LSM6DS):
+- `$0` — reference data from the first read in this poll cycle  
+- `.w12` — extract a 12-bit word  
+- `:mask0FFF` — AND mask  
+- `*2` — multiply  
+- `:max240` — cap the result at 240
+
+---
+
+## devInfoJson
+
+The `devInfoJson` object is the heart of the device type record. It provides metadata for display, the binary response format for decoding, and definitions of writable actions.
+
+### Top-Level Fields
+
+| Field | Type | Description | Example |
+|-------|------|-------------|---------|
+| `name` | string | Human-readable device name | `"Robotical Servo"` |
+| `desc` | string | Short description | `"6-Axis IMU"` |
+| `manu` | string | Manufacturer name | `"ST"` |
+| `type` | string | Device type identifier (matches `deviceType`) | `"LSM6DS"` |
+| `clas` | string[] | Device class tags for categorisation | `["ACC","GYRO"]` |
+| `resp` | object | Poll response format — see [Response Format (`resp`)](#response-format-resp) |
+| `actions` | object[] | Writable action definitions — see [Actions](#actions) |
+
+### Device Class Tags (`clas`)
+
+Classes are short uppercase strings used by clients to categorise devices. Known values observed in the codebase:
+
+| Tag | Meaning | Tag | Meaning |
+|-----|---------|-----|---------|
+| `ACC` | Accelerometer | `GYRO` | Gyroscope |
+| `DIST` | Distance / ToF | `LGHT` | Light / ALS |
+| `PROX` | Proximity | `TEMP` | Temperature |
+| `RH` | Relative humidity | `PRES` | Pressure |
+| `HRM` | Heart-rate / pulse-ox | `ANG` | Angle encoder |
+| `TCH` | Capacitive touch | `BTN` | Button |
+| `ROT` | Rotary encoder | `PIX` | LED pixels |
+| `SRVO` | Servo motor | `PUMP` | Water pump |
+| `FRCE` | Force sensor | `GAME` | Gamepad |
+| `SOIL` | Soil moisture sensor | `BTHM` | BTHome BLE device |
+
+---
+
+## Response Format (`resp`)
+
+The `resp` object describes the binary format of the polled data. It is used both for code-generation (C++ decode functions, MicroPython decoders) and for runtime JavaScript decoding.
+
+### `resp` Top-Level Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `b` | number | **Total expected bytes** in one poll response (excluding the 2-byte timestamp prepended during storage). Must match the sum of bytes implied by the poll command. Validated at build time. |
+| `a` | object[] | **Attribute array** — ordered list of fields within the binary response. See [Attribute Fields](#attribute-fields). |
+| `c` | object | **Custom decode function** — used instead of the attribute array for complex / variable-length data (e.g. FIFO). See [Custom Decode](#custom-decode-c). |
+| `us` | number | **Microseconds between consecutive samples** when the device produces multi-sample data (e.g. FIFO). Used by clients to reconstruct per-sample timestamps. |
+
+### Decoding Pipeline
+
+For **simple (non-custom) responses**, each attribute in `a` is decoded sequentially from the binary buffer:
+
+```
+raw_value = read_from_buffer(type, endianness)    // using "t"
+raw_value ^= xor_mask                             // if "x" present
+raw_value &= and_mask                             // if "m" present (unsigned); or mask+sign-extend (signed)
+if sign_bit set: raw_value = sign_subtract - raw_value  // if "sb"/"ss" present
+raw_value = shift(raw_value)                       // if "s" present
+output_value = raw_value / divisor                 // if "d" present
+output_value += add_offset                         // if "a" present
+```
+
+When a **custom decode** (`c`) is present, the attribute array `a` defines the *output* schema (names, types, units) but the decoding logic comes from the pseudocode in `c.c`.
+
+---
+
+## Attribute Fields
+
+Each element in the `resp.a` array describes one decoded value from the poll response.
+
+| Field | Key | Type | Required | Description |
+|-------|-----|------|----------|-------------|
+| **Name** | `n` | string | yes | Attribute name used in JSON output and struct fields. E.g. `"ax"`, `"temperature"` |
+| **Type** | `t` | string | yes | Binary encoding using Python `struct` module format codes — see [Type Codes](#type-codes) |
+| **Position** | `at` | number or number[] | no | Absolute byte offset (0-based) from the start of the poll data. If omitted, attributes are read sequentially. An array of positions indicates non-contiguous bytes that should be assembled into the value. |
+| **Units** | `u` | string | no | Physical unit string. May contain HTML entities like `&deg;` for °. E.g. `"g"`, `"mm"`, `"&deg;/s"` |
+| **Range** | `r` | number[] | no | Expected value range `[min, max]`. Used for display scaling and validation |
+| **XOR mask** | `x` | string/number | no | Hex XOR bit mask applied before any other operation. E.g. `"0x04"` inverts a specific bit |
+| **AND mask** | `m` | string/number | no | Hex AND bit mask to extract bits from the raw value. For signed types, sign-extension is applied using the mask's MSB. E.g. `"0x1fff"` extracts 13 bits |
+| **Bit shift** | `s` | number | no | Right-shift the value by this many bits (positive = right, negative = left). Applied after masking. E.g. `2` shifts right by 2 |
+| **Sign bit** | `sb` | number | no | Position (0-based) of the sign bit for manual sign handling. Used when the raw type is unsigned but the value is logically signed |
+| **Sign subtract** | `ss` | number | no | Value to subtract the raw value from when the sign bit is set: `result = ss - raw`. If absent, standard two's complement from `sb` is used |
+| **Divisor** | `d` | number | no | Divide the (masked, shifted) value by this to get physical units. E.g. `8192` for ±4g accel at 16-bit. A negative divisor negates the value |
+| **Add offset** | `a` | number | no | Value added *after* division. E.g. `-50` for AHT20 temperature (raw/5242.88 - 50), `25` for temperature offset, `42.5` for LPS25 temp |
+| **Multiplier** | `mul` | number | no | Multiply before encoding (used primarily in actions) |
+| **Subtract** | `sub` | number | no | Subtract before multiplying (used primarily in actions) |
+| **Format** | `f` | string | no | Display format string (printf-style). See [Format Strings](#format-strings) |
+| **Output type** | `o` | string | no | Semantic type of the decoded output: `"float"`, `"uint8"`, `"uint16"`, `"uint32"`, `"uint64"`, `"int8"`, `"int16"`, `"int32"`, `"bool"`, `"double"`. Used for struct generation and JSON typing |
+| **Visible** | `v` | bool/number | no | Whether the attribute is visible in the UI (default: true) |
+| **Visible in series** | `vs` | bool/number | no | Whether to show in time-series graphs (default: true). Set to `false` for status bytes |
+| **Visible in info** | `vf` | bool/number | no | Whether to show in device info panel |
+| **Valid-from tag** | `vft` | string | no | Name of another attribute whose value determines whether this attribute's value is valid. E.g. `"valid"` — if the `valid` attribute is false, this attribute's value should be treated as invalid |
+| **Lookup table** | `lut` | object[] | no | Array of `{"r":"range","v":value}` objects providing a lookup table mapping raw values to output values |
+
+### Type Codes
+
+Type codes follow the Python `struct` module convention:
+
+| Code | C Type | Size | Signed | Endianness |
+|------|--------|------|--------|------------|
+| `B` | `uint8_t` | 1 | no | — |
+| `b` | `int8_t` | 1 | yes | — |
+| `>H` | `uint16_t` | 2 | no | big-endian |
+| `<H` | `uint16_t` | 2 | no | little-endian |
+| `>h` | `int16_t` | 2 | yes | big-endian |
+| `<h` | `int16_t` | 2 | yes | little-endian |
+| `>I` | `uint32_t` | 4 | no | big-endian |
+| `<I` | `uint32_t` | 4 | no | little-endian |
+| `>i` | `int32_t` | 4 | yes | big-endian |
+| `<i` | `int32_t` | 4 | yes | little-endian |
+| `>Q` | `uint64_t` | 8 | no | big-endian |
+| `<Q` | `uint64_t` | 8 | no | little-endian |
+| `>q` | `int64_t` | 8 | yes | big-endian |
+| `<q` | `int64_t` | 8 | yes | little-endian |
+| `>f` | `float` | 4 | — | big-endian |
+| `<f` | `float` | 4 | — | little-endian |
+
+A single character without `>` or `<` prefix (e.g. `B`, `b`) implies native byte order (single byte types are endianness-agnostic). Multi-character type strings like `"BBBB"` are used in actions to indicate multiple consecutive bytes.
+
+### Format Strings
+
+The `f` field uses printf-style specifiers for display:
+
+| Format | Meaning | Example output |
+|--------|---------|----------------|
+| `"d"` | Decimal integer | `42` |
+| `".2f"` | Float, 2 decimal places | `1.23` |
+| `".1f"` | Float, 1 decimal place | `45.6` |
+| `"3.2f"` | Float, min 3 wide, 2 decimals | ` 1.23` |
+| `"x"` | Hexadecimal | `ff` |
+| `"02x"` | Hex, zero-padded to 2 digits | `0a` |
+| `"04x"` | Hex, zero-padded to 4 digits | `00ff` |
+| `"b"` | Boolean (0 if 0, else 1) | `1` |
+| `"5d"` | Decimal, min 5 wide | `  123` |
+| `"6d"` | Decimal, min 6 wide | `   456` |
+
+---
+
+## Decoding Examples
+
+### Simple Accelerometer (ADXL313)
+
+```json
+"resp": {
+    "b": 6,
+    "a": [
+        { "n": "ax", "t": "<h", "u": "g", "r": [-4.0, 4.0], "d": 1024, "f": ".2f", "o": "float" },
+        { "n": "ay", "t": "<h", "u": "g", "r": [-4.0, 4.0], "d": 1024, "f": ".2f", "o": "float" },
+        { "n": "az", "t": "<h", "u": "g", "r": [-4.0, 4.0], "d": 1024, "f": ".2f", "o": "float" }
+    ]
+}
+```
+
+6 bytes are read. Three consecutive little-endian signed 16-bit values are extracted. Each is divided by 1024 to yield a value in units of g.
+
+### Masked and Shifted Bits (CAP1203 Touch Sensor)
+
+```json
+{ "n": "A", "at": 1, "t": "B", "r": [0, 1], "m": "0x01", "s": 0, "f": "b", "o": "bool" },
+{ "n": "B", "at": 1, "t": "B", "r": [0, 1], "m": "0x02", "s": 1, "f": "b", "o": "bool" },
+{ "n": "C", "at": 1, "t": "B", "r": [0, 1], "m": "0x04", "s": 2, "f": "b", "o": "bool" }
+```
+
+All three attributes read from absolute position 1 (`at: 1`) in the buffer. Each applies a different AND mask to extract individual touch-pad bits, then right-shifts to produce a 0/1 boolean.
+
+### Sign Bit Handling (MCP9808 Temperature)
+
+```json
+{ "n": "temperature", "t": ">H", "u": "&deg;C", "r": [-40,125],
+  "m": "0x1fff", "d": 16, "sb": 12, "ss": 4096, "f": "3.2f", "o": "float" }
+```
+
+A big-endian unsigned 16-bit value is read. The lower 13 bits are extracted via mask `0x1fff`. If bit 12 is set (sign bit), the result is computed as `4096 - raw`. Finally divided by 16 to give °C.
+
+### XOR Mask (M5 Encoder Button)
+
+```json
+{ "n": "press", "t": "<H", "u": "", "r": [0, 1],
+  "x": "0x01", "m": "0x01", "f": "b", "o": "bool" }
+```
+
+The raw value is XORed with `0x01` (inverting the LSB), then masked with `0x01` to extract a single boolean. This handles active-low logic.
+
+### Overlapping Fields (AHT20 Humidity/Temperature)
+
+```json
+{ "n": "humidity",    "t": ">I", "u": "%",     "m": "0xfffff000", "s": 12,
+  "d": 10485.76, "f": "3.1f", "o": "float" },
+{ "n": "temperature", "at": 2, "t": ">I", "u": "&deg;C", "m": "0x000fffff",
+  "d": 5242.88,  "a": -50,    "f": "3.2f", "o": "float" }
+```
+
+The AHT20 packs 20-bit humidity and 20-bit temperature across bytes 1–5 (byte 0 is status). The humidity attribute extracts the upper 20 bits via mask and right-shift. The temperature attribute uses `at: 2` to position at byte 2, extracts the lower 20 bits, divides, and adds -50 offset.
+
+### Absolute Position with Pressure Sensor (LPS25)
+
+```json
+{ "n": "pressure",    "at": 0, "t": "<I", "u": "hPa", "r": [260,1260],
+  "s": 8,  "d": 4096,  "f": "4.2f", "o": "float" },
+{ "n": "temperature", "at": 4, "t": "<h", "u": "&deg;C", "r": [-30,105],
+  "d": 480, "a": 42.5, "f": "3.2f", "o": "float" }
+```
+
+The pressure reading spans bytes 0–3 as a little-endian 32-bit unsigned integer, right-shifted by 8 bits (effectively reading 3 bytes as a 24-bit value), then divided by 4096. Temperature at byte offset 4 is a signed 16-bit value divided by 480, then offset by +42.5.
+
+---
+
+## Custom Decode (`c`)
+
+For devices that produce variable-length or multi-sample data (e.g. FIFO buffers), simple sequential attribute extraction is insufficient. The `c` field provides a pseudocode program that is transpiled to C++ at build time and to JavaScript at runtime.
+
+### `c` Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `n` | string | Function name (used for the generated C++ function) |
+| `c` | string | Pseudocode body |
+| `j` | string | (Optional) JavaScript implementation — if absent, `c` is transpiled to JS |
+
+### Pseudocode Language
+
+The pseudocode is a simplified C-like language:
+
+| Construct | Meaning |
+|-----------|---------|
+| `buf[i]` | Access byte `i` of the raw poll-response buffer |
+| `out.fieldName` | Assign to an output attribute (name must match an entry in `a`) |
+| `next;` | Emit the current output record and advance to the next sample |
+| `int x = ...;` | Declare a local integer |
+| `while(cond){...}` | Loop |
+| `if(cond){...}` | Conditional |
+| Standard C operators | `<<`, `>>`, `&`, `|`, `%`, `+`, `-`, `*`, `<`, `>`, `<=`, `>=`, `==`, `!=` |
+
+### Example: MAX30101 FIFO
+
+```json
+"c": {
+    "n": "max30101_fifo",
+    "c": "int N=(buf[0]+32-buf[2])%32;int k=3;int i=0;while(i<N){out.Red=(buf[k]<<16)|(buf[k+1]<<8)|buf[k+2];out.IR=(buf[k+3]<<16)|(buf[k+4]<<8)|buf[k+5];k+=6;i++;next;}"
+}
+```
+
+This reads the FIFO write and read pointers from `buf[0]` and `buf[2]`, calculates the number of available samples `N`, then iterates through the FIFO data assembling 3-byte (18-bit) Red and IR readings. Each `next;` statement emits one decoded sample.
+
+### Example: LSM6DS FIFO
+
+```json
+"c": {
+    "n": "lsm6ds_fifo",
+    "c": "int W=((buf[1]&0x0F)<<8)|buf[0];int P=((buf[3]&0x03)<<8)|buf[2];int skip=(6-P%6)%6;int N=(W-skip)/6;int maxN=(240-skip*2)/12;if(N>maxN){N=maxN;}if(N<1){N=0;}int k=4+skip*2;int i=0;while(i<N){out.gx=(buf[k+1]<<8)|buf[k];...k+=12;i++;next;}"
+}
+```
+
+Reads the FIFO word count and pattern register, calculates alignment skip, then iterates through 12-byte sample groups (6 × 16-bit words: gx, gy, gz, ax, ay, az).
+
+### Inter-Sample Time (`us`)
+
+When `us` is present (e.g. `"us": 9615` for ~104 Hz), it gives the nominal time in microseconds between consecutive decoded samples within a single poll result. This allows clients to reconstruct per-sample timestamps for multi-sample data. The poll-level timestamp gives the time of the overall read; individual sample timestamps are computed as:
+
+```
+sample_time[i] = poll_timestamp - (N - 1 - i) * us
+```
+
+---
+
+## Actions
+
+The `actions` array defines commands that can be sent to the device. Each action describes a writable parameter with its encoding, range, and optional value mapping.
+
+### Action Fields
+
+| Field | Key | Type | Required | Description |
+|-------|-----|------|----------|-------------|
+| **Name** | `n` | string | yes | Action identifier. Names starting with `_conf.` are configuration actions (e.g. `_conf.rate`) |
+| **Type** | `t` | string | no | Encoding type (same Python struct codes as attributes). Multi-byte types like `"BBBB"` for 4-byte payloads. Omitted for simple write-only commands |
+| **Write prefix** | `w` | string | yes* | Hex bytes prepended to the encoded value and sent as an I2C write. E.g. `"0001"` writes to register 0x00 sub-register 0x01 |
+| **Write zero suffix** | `wz` | string | no | Hex bytes appended after the encoded value |
+| **Range** | `r` | number[] | no | Valid value range `[min, max]` |
+| **Default** | `d` | number | no | Default value |
+| **Multiplier** | `mul` | number | no | Multiply the input value by this before encoding |
+| **Subtract** | `sub` | number | no | Subtract this from the input value before multiplying |
+| **Format** | `f` | string | no | Display format. `"LEDPIX"` activates LED pixel grid rendering |
+| **Description** | `desc` | string | no | Human-readable description shown in UI |
+| **Value map** | `map` | object | no | Discrete value mapping — see [Action Maps](#action-maps) |
+| **LED grid width** | `NX` | number | no | Number of pixels in X dimension (for `LEDPIX` format) |
+| **LED grid height** | `NY` | number | no | Number of pixels in Y dimension (for `LEDPIX` format) |
+| **Concatenate** | `concat` | boolean | no | If `false`, send each pixel individually. If `true`, concatenate all values into one command |
+
+\* `w` can be omitted for map-only actions where each map entry provides the full write data.
+
+### Action Encoding
+
+For a numeric action, the value sent to the device is computed as:
+
+```
+encoded_value = (input_value - sub) * mul
+i2c_write = w + encode(encoded_value, t) + wz
+```
+
+The entire hex string is sent via the `cmdraw` REST API as an I2C write to the device's bus and address.
+
+### Action Maps
+
+When `map` is present, the action has discrete selectable values. Each key is a display value and each value is either:
+
+- A **hex string** — bytes to write directly  
+- An **object** with `w` (hex string), and optionally `i` (polling interval µs) and `s` (number of samples)
+
+#### Example: LSM6DS Sample Rate Configuration
+
+```json
+{
+    "n": "_conf.rate",
+    "t": "B",
+    "r": [12.5, 416],
+    "d": 104,
+    "desc": "Sensor ODR (Hz)",
+    "map": {
+        "12.5": { "w": "0a00&1018&111C&0630&0700&0a0E", "i": 100000, "s": 5 },
+        "104":  { "w": "0a00&1048&114C&0630&0700&0a26", "i": 50000,  "s": 20 },
+        "416":  { "w": "0a00&1068&116C&06c0&0700&0a36", "i": 15000,  "s": 50 }
+    }
+}
+```
+
+When the user selects 104 Hz:
+1. The `w` value `"0a00&1048&114C&0630&0700&0a26"` is split on `&` into six I2C writes
+2. The polling interval is set to 50000 µs (50 ms)
+3. The sample buffer depth is set to 20
+
+### LED Pixel Actions
+
+Actions with `"f": "LEDPIX"` control LED pixel arrays:
+
+```json
+{
+    "n": "pixels",
+    "t": "BBBB",                    // 4 bytes per pixel (e.g. index, R, G, B)
+    "w": "71",                      // Write prefix
+    "f": "LEDPIX",
+    "NX": 10,                       // 10 pixels wide
+    "NY": 1,                        // 1 pixel tall
+    "concat": false,                // Send each pixel individually
+    "r": [0, 255]                   // Per-channel range
+}
+```
+
+### Simple Write Actions
+
+Actions without a type or value simply write the prefix bytes:
+
+```json
+{ "n": "off", "w": "78" }
+```
+
+This sends a single byte `0x78` to the device (e.g. "all LEDs off" command).
+
+---
+
+## Complete Example: VL53L4CD (ToF Distance Sensor)
+
+```json
+"VL53L4CD": {
+    "_notes": "ToF distance sensor with range 0-1.3m",
+    "addresses": "0x29",
+    "deviceType": "VL53L4CD",
+    "detectionValues": "0x010F=0xEB&0x0110=0xAA",
+    "initValues": "0x0065A0&0x006E0F&0x006F89&0x007200&0x007300&0x007400&0x007500&0x008740",
+    "pollInfo": {
+        "c": "0x008601=&0x0089=r1&0x0096=r2",
+        "i": 200,
+        "s": 1
+    },
+    "scanPriority": "high",
+    "devInfoJson": {
+        "name": "VL53L4CD",
+        "desc": "ToF",
+        "manu": "ST",
+        "type": "VL53L4CD",
+        "clas": ["DIST"],
+        "resp": {
+            "b": 3,
+            "a": [
+                {
+                    "n": "valid",
+                    "t": "B",
+                    "r": [0, 1],
+                    "m": "0x04",
+                    "x": "0x04",
+                    "s": 2,
+                    "f": "b",
+                    "o": "bool",
+                    "vs": false
+                },
+                {
+                    "n": "dist",
+                    "t": ">H",
+                    "u": "mm",
+                    "r": [0, 65535],
+                    "f": "3d",
+                    "o": "uint16",
+                    "vft": "valid"
+                }
+            ]
+        }
+    }
+}
+```
+
+**Detection**: Write 0x01,0x0F → expect 0xEB; then write 0x01,0x10 → expect 0xAA.
+
+**Polling**: Three operations per poll cycle:  
+1. Write `0x00,0x86,0x01` (clear interrupt)  
+2. Read 1 byte from register `0x00,0x89` (range status)  
+3. Read 2 bytes from register `0x00,0x96` (distance)
+
+**Decoding** (3 bytes total):  
+- Byte 0: XOR with 0x04, AND with 0x04, right-shift by 2 → `valid` boolean (hidden from graphs via `vs: false`)  
+- Bytes 1–2: big-endian uint16 → `dist` in mm (only valid when `valid` is true, via `vft`)
+
+---
+
+## Build-Time Processing
+
+`DeviceTypeRecords.json` is processed by `ProcessDevTypeJsonToC.py` during the build:
+
+1. **Validation**: The `b` field is cross-checked against the byte count implied by the `pollInfo.c` command string  
+2. **Struct generation**: A C struct is generated for each device type from the `resp.a` attributes  
+3. **Decode function generation**: Either standard attribute extraction or custom pseudocode is transpiled to C++ lambda functions  
+4. **Constant data**: Device type records are emitted as `const` arrays in a generated `.h` file  
+
+The generated decode function signature:
+
+```cpp
+uint32_t decode(const uint8_t* pBuf, uint32_t bufLen, void* pStructOut,
+                uint32_t structOutSize, uint16_t maxRecCount,
+                RaftBusDeviceDecodeState& decodeState);
+```
+
+Returns the number of decoded records.
+
+---
+
+## JavaScript / TypeScript Usage
+
+The raftjs library (`RaftDeviceInfo.ts`) defines TypeScript interfaces that mirror the JSON format:
+
+- `DeviceTypeInfo` — top-level devInfoJson  
+- `DeviceTypePollRespMetadata` — the `resp` object  
+- `DeviceTypeAttribute` — each element of `resp.a`  
+- `DeviceTypeAction` — each element of `actions`  
+- `CustomFunctionDefinition` — the `resp.c` custom decode object  
+
+Device type information is fetched at runtime via the `/devman/typeinfo` REST endpoint. The JavaScript client uses `resp.a` to decode binary poll data received over BLE or WebSocket, and uses `actions` to render control UIs and send commands back to devices.
+
+---
+
+## See Also
+
+- [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling) — detection, init, and polling mechanics
+- [Device Data Publishing](DeviceDataPublishing) — how decoded data is published
+- [Device Manager REST API](DeviceManagerRESTAPI) — runtime configuration endpoints
+- [Device Manager Settings](DeviceManagerSettings) — system configuration

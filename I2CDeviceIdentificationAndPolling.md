@@ -12,7 +12,9 @@ This page covers these three distinct phases of device lifecycle management.
 
 ## Device Type Records
 
-The system maintains a database of known device types in `DeviceTypeRecords`. Each device type record contains:
+The system maintains a database of known device types in `DeviceTypeRecords`. For a comprehensive reference on the full record format — including `devInfoJson`, binary response decoding and actions — see [Device Type Record Format](DeviceTypeRecordFormat).
+
+Each device type record contains:
 
 | Field | Description | Example |
 |-------|-------------|---------|
@@ -22,7 +24,7 @@ The system maintains a database of known device types in `DeviceTypeRecords`. Ea
 | `initValues` | Commands to initialize the device | `"0x10=0x60"` (configure register) |
 | `pollInfo` | Configuration for polling the device | See Polling section |
 | `pollDataSizeBytes` | Size of data returned by each poll | `12` |
-| `devInfoJson` | Human-readable device information | Manufacturer, description, capabilities |
+| `devInfoJson` | Device information, polled data response format and actions — see [Device Type Record Format](DeviceTypeRecordFormat#devinfojson) | Manufacturer, description, response decode schema, actions |
 | `pollResultDecodeFn` | Function to decode poll results | C++ function pointer |
 
 ### Base and Extended Records
