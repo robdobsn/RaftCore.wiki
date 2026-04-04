@@ -22,6 +22,7 @@ The API provided by this module includes:
 - `/friendlyname`: Gets or sets the system's friendly name.
 - `/serialno`: Gets or sets the system's serial number.
 - `/hwrevno`: Retrieves hardware revision information.
+- `/datetime`: Gets or sets the system UTC time. Accepts `UTC` (ISO 8601) or `epoch` (Unix seconds) parameters. The RaftJS library sends this automatically on connect, so devices have correct time even without NTP.
 
 For full a list of Raft APIs with parameters and examples, see [Raft API List](RaftFullAPIList)
 
