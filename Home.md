@@ -80,6 +80,7 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
 
 - [Raft Core API](RaftCoreAPI)
 - [REST API Endpoints](RaftRestAPIEndpoints) - How to add REST API endpoints from SysMods
+- [File Download Protocol](FileDownloadProtocol) - OKTO protocol for downloading files from a device
 
 ## Raft Configuration Details
 
