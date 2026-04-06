@@ -362,6 +362,16 @@ This reads the FIFO write and read pointers from `buf[0]` and `buf[2]`, calculat
 
 Reads the FIFO word count and pattern register, calculates alignment skip, then iterates through 12-byte sample groups (6 × 16-bit words: gx, gy, gz, ax, ay, az).
 
+### Automatic Sign Extension in Custom Decode
+
+When a custom decode function uses `out.fieldName = (buf[k+1]<<8)|buf[k]`, the assembled value is unsigned (0–65535). If the corresponding attribute in `resp.a` has a signed underlying type (e.g. `"t":"<h"` for signed int16) and a float output type (`"o":"float"`), the code generator (`DecodeGenerator.py`) automatically inserts sign-extension code after each `next;` statement:
+
+```cpp
+if (pOut->gx >= 32768.0f) pOut->gx -= 65536.0f;
+```
+
+This converts unsigned 16-bit values to their signed equivalents before the divisor/addend pipeline is applied. The pseudocode itself does not need to handle sign extension — it is inferred from the attribute metadata at build time.
+
 ### Inter-Sample Time (`us`)
 
 When `us` is present (e.g. `"us": 9615` for ~104 Hz), it gives the nominal time in microseconds between consecutive decoded samples within a single poll result. This allows clients to reconstruct per-sample timestamps for multi-sample data. The poll-level timestamp gives the time of the overall read; individual sample timestamps are computed as:
@@ -531,11 +541,11 @@ This sends a single byte `0x78` to the device (e.g. "all LEDs off" command).
 
 ## Build-Time Processing
 
-`DeviceTypeRecords.json` is processed by `ProcessDevTypeJsonToC.py` during the build:
+`DeviceTypeRecords.json` is processed by `ProcessDevTypeJsonToC.py` during the build. This script delegates to `DecodeGenerator.py` (struct and decode function generation) and `PseudocodeHandler.py` (pseudocode transpilation):
 
 1. **Validation**: The `b` field is cross-checked against the byte count implied by the `pollInfo.c` command string  
 2. **Struct generation**: A C struct is generated for each device type from the `resp.a` attributes  
-3. **Decode function generation**: Either standard attribute extraction or custom pseudocode is transpiled to C++ lambda functions  
+3. **Decode function generation**: Either standard attribute extraction or custom pseudocode is transpiled to C++ lambda functions. For custom decode, sign extension is automatically inserted for attributes with signed types (see [Automatic Sign Extension](#automatic-sign-extension-in-custom-decode)).  
 4. **Constant data**: Device type records are emitted as `const` arrays in a generated `.h` file  
 
 The generated decode function signature:

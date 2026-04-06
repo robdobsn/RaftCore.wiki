@@ -238,9 +238,9 @@ JSON sources are gathered from:
 2. `systypes/Common/DevTypes.json` (if it exists)
 3. `systypes/<SysType>/DevTypes.json` (if it exists)
 
-The conversion is done by `ProcessDevTypeJsonToC.py`. The generated headers are placed in `build/<SysType>/raft/`.
+The conversion is done by `ProcessDevTypeJsonToC.py`, which delegates to `DecodeGenerator.py` (C++ decode function and struct generation) and `PseudocodeHandler.py` (pseudocode-to-C++ transpilation). The generated headers are placed in `build/<SysType>/raft/`.
 
-A custom target (`generate_dev_ident_header`) manages the dependency.
+A custom target (`generate_dev_ident_header`) manages the dependency. The CMake `DEPENDS` clause tracks both the JSON source files and all three Python scripts, so changes to any of them trigger header regeneration.
 
 ### 4.5 ESP IDF integration
 
@@ -362,6 +362,8 @@ All build scripts live in the `scripts/` directory of RaftCore:
 | `MergeSysTypeConfigs.py` | Python | Merges Common + SysType sdkconfig.defaults and SysTypes.json files |
 | `GenerateSysTypes.py` | Python | Converts merged SysTypes.json to SysTypeInfoRecs.h (C++ header with versioning) |
 | `ProcessDevTypeJsonToC.py` | Python | Converts DevTypes.json to DeviceTypeRecords and DevicePollRecords headers |
+| `DecodeGenerator.py` | Python | Generates C++ decode functions and output structs from device type definitions (called by ProcessDevTypeJsonToC.py) |
+| `PseudocodeHandler.py` | Python | Transpiles pseudocode custom decode programs to C++ (called by DecodeGenerator.py) |
 | `GenWebUI.py` | Python | Runs npm build on WebUI source, gzip-compresses output |
 | `RaftGenFSImage.cmake` | CMake | Creates LittleFS or SPIFFS binary image from the assembled FSImage folder |
 

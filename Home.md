@@ -68,6 +68,7 @@ Raft builds on many well known technologies like JSON, REST, MQTT, WebServer, RE
     - [I2C Device Scanning](I2CDeviceScanning)
     - [I2C Device Identification and Polling](I2CDeviceIdentificationAndPolling)
   - [Device Data Publishing](DeviceDataPublishing)
+  - [Data Logger](DataLogger)
   - [MotorControl Device](RaftMotorControlOverview)
 - [StatePublisher](RaftStatePublisherSysMod)
 
