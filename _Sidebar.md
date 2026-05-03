@@ -1,0 +1,82 @@
+**[Home](Home)**
+
+**Getting Started**
+- [Quick Start](QuickStart)
+- [Architecture at a Glance](RaftArchitecture)
+- [Writing Your First SysMod](WritingYourFirstSysMod)
+- [Adding a Comms Channel](AddingACommsChannel)
+- [Adding an I2C Device Type](AddingAnI2CDeviceType)
+- [PlatformIO / Arduino](PlatformIOArduinoQuickStart)
+
+**Scaffolding & Building**
+- [Raft CLI](RaftCLI)
+- [SysTypes](SysTypes)
+- [Top-Level SysType](TopLevelSysTypeConfig)
+- [Build Process](RaftBuildProcess)
+- [WebUI Build Pipeline](WebUIBuildPipeline)
+- [Partitions & Flash](PartitionsAndFlashLayout)
+- [Local Dev Libraries](LocalRaftLibraries)
+- [Library Developer Guide](RaftLibraryDeveloperGuide)
+
+**Architecture**
+- [At a Glance](RaftArchitecture)
+- [SysMods](SysMods)
+- [SysManager](RaftSysManager)
+- [Configuration](Configuration)
+- [JSON / RaftJson](JSON)
+- [Advanced RaftJson](RaftJsonAdvanced)
+
+**Built-in SysMods**
+- [NetworkManager](RaftNetworkManagerSysMod)
+- [BLEManager](RaftBLEManagerSysMod)
+- [WebServer](RaftWebServerSysMod)
+- [MQTTManager](RaftMQTTManagerSysMod)
+- [SerialConsole](RaftSerialConsoleSysMod)
+- [CommandSerial](RaftCommandSerialSysMod)
+- [CommandSocket](RaftCommandSocketSysMod)
+- [CommandFile](RaftCommandFileSysMod)
+- [FileManager](RaftFileManagerSysMod)
+- [LogManager](RaftLogManagerSysMod)
+- [ESPOTAUpdate](RaftESPOTAUpdateSysMod)
+- [StatePublisher](RaftStatePublisherSysMod)
+- [Remote Logging](RaftRemoteLogging)
+- [Data Source Registration](RegisteringAsADataSource)
+
+**Comms & Protocols**
+- [Stack Overview](CommunicationsStackOverview)
+- [Comms Channels](CommsChannels)
+- [ProtocolExchange](ProtocolExchange)
+- [RICREST Protocol](RICRESTProtocol)
+- [Adding REST Endpoints](RaftRestAPIEndpoints)
+- [Built-in REST Endpoints](RaftCoreAPI)
+- [File Download (OKTO)](FileDownloadProtocol)
+- [OTA Update Flow](OTAUpdateFlow)
+
+**Devices & Buses**
+- [DeviceManager](DeviceManager)
+- [Device Manager REST API](DeviceManagerRESTAPI)
+- [Device Factory & Classes](DeviceFactoryAndClasses)
+- [Device Type Records](DeviceTypeRecordFormat)
+- [Adding an I2C Device Type](AddingAnI2CDeviceType)
+- [Device Data Publishing](DeviceDataPublishing)
+- [Data Logger](DataLogger)
+- [I2C Bus](I2CBus)
+- [I2C Device Scanning](I2CDeviceScanning)
+- [I2C ID & Polling](I2CDeviceIdentificationAndPolling)
+- [MotorControl Overview](RaftMotorControlOverview)
+- [MotorControl Config](RaftMotorControlConfiguration)
+- [MotorControl Commands](RaftMotorControlCommands)
+
+**Helpers**
+- [Helper Classes Index](RaftHelperClasses)
+- [LEDPixels](RaftCoreLEDPixels)
+- [LEDPixels JSON](LEDPixelsJSONConfig)
+
+**Reference**
+- [Full API List](RaftFullAPIList)
+- [SysMod Settings Index](RaftSysModSettings)
+- [SysManager Settings](RaftSysManagerSettings)
+- [Network Settings](RaftNetworkManagerSettings)
+- [BLE Settings](RaftBLEManagerSettings)
+- [StatePublisher Settings](RaftStatePublisherSettings)
+- [DeviceManager Settings](DeviceManagerSettings)

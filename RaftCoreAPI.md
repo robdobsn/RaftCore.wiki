@@ -1,3 +1,9 @@
+# Built-in REST Endpoints — Raft Core
+
+> This page lists the REST API endpoints exposed by the **core** Raft framework (SysManager, NetworkManager, DeviceManager, etc.). For the endpoints exposed by the standard SysMods see [SysMod REST Endpoints](RaftSysModAPI). The full alphabetical list is at [Raft Full API List](RaftFullAPIList).
+>
+> To register your own endpoints from a SysMod, see [Adding REST API Endpoints](RaftRestAPIEndpoints).
+
 | URL | Verb| Description | e.g. req | e.g. resp |
 |-|-|-|-|-|
 | `blerestart` | GET | Restart BLE sub-system. This will take a few seconds to restart. | `blerestart` | `{"req":"blerestart","rslt":"ok"}` |

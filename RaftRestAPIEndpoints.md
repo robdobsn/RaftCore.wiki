@@ -1,4 +1,6 @@
-# RaftCore REST API Endpoints
+# Adding REST API Endpoints from a SysMod
+
+> This page is a **how-to** for SysMod authors adding REST endpoints. For a list of endpoints already provided by Raft and its SysMods see [Raft Full API List](RaftFullAPIList).
 
 This document describes how to add REST API endpoints from a user SysMod (System Module) in the Raft framework. The REST API system provides a unified interface for handling commands that can be received over multiple communication channels.
 

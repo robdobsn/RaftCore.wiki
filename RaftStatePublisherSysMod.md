@@ -67,7 +67,7 @@ Example Subscription Request:
 ```
 
 **Subscription Parameters:**
-- `topic` (required): Topic name to subscribe to (must match a configured publication topic)
+  - `topic` (required): Topic name to subscribe to (must match a topic registered by a SysMod via `registerDataSource`)
 - `rateHz` (required): Publishing rate in Hz, or 0 to disable the subscription
 - `trigger` (optional): Override the default trigger type ("change", "time", "timeorchange")
 - `minTimeBetweenMs` (optional): Minimum interval between messages in milliseconds

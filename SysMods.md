@@ -30,63 +30,65 @@ The RaftSysMod base class defines the common interface used by the SysManager an
 ### Lifecycle and management
 
 - constructor and destructor: create and tear down module-owned resources (most embedded apps keep SysMods alive for the lifetime of the system).
-- setup(): one-time initialization called by the SysManager during system setup.
-- postSetup(): called once after all SysMods have completed setup; use this for cross-module wiring that requires other SysMods to be ready.
-- loop(): frequent cooperative processing; keep it short to avoid starving other SysMods.
-- addRestAPIEndpoints(): register REST endpoints with the system REST endpoint manager. See [REST API Endpoints](RaftRestAPIEndpoints) for detailed documentation.
-- addCommsChannels(): register communications channels with the communications core.
-- isBusy(): override to indicate long-running activity so the system can show or manage busy state.
+- [`setup()`](SysMods#writing-sysmods): one-time initialization called by the SysManager during system setup.
+- [`postSetup()`](RaftSysModAPI#postsetup): called once after all SysMods have completed setup; use this for cross-module wiring that requires other SysMods to be ready.
+- [`loop()`](SysMods#writing-sysmods): frequent cooperative processing; keep it short to avoid starving other SysMods.
+- [`addRestAPIEndpoints()`](RaftRestAPIEndpoints): register REST endpoints with the system REST endpoint manager.
+- [`addCommsChannels()`](AddingACommsChannel): register communications channels with the [communications core](CommsChannels).
+- [`isBusy()`](RaftSysModAPI#isbusy): override to indicate long-running activity so the system can show or manage busy state.
 
 ### Configuration access
 
 SysMods read their configuration from the SysType JSON under a per-module prefix. RaftSysMod provides typed helpers:
 
-- configGetInt(), configGetLong(), configGetDouble(), configGetBool(): get primitive values with defaults.
-- configGetString(): get string values with a default.
-- configGetType(): query the JSON type at a path, including array length.
-- configGetArrayElems(): read string arrays into a list.
-- configRegisterChangeCallback(): subscribe to configuration updates.
-- configGetConfig(): access the raw configuration interface.
-- modConfig(): access the modifiable config interface (same underlying config, with mutable namespace support).
+- [`configGetInt()`, `configGetLong()`, `configGetDouble()`, `configGetBool()`](JSON#accessing-typed-values): get primitive values with defaults.
+- [`configGetString()`](JSON#accessing-typed-values): get string values with a default.
+- [`configGetType()`](JSON#querying-types-and-shape): query the JSON type at a path, including array length.
+- [`configGetArrayElems()`](JSON#arrays-and-iteration): read string arrays into a list.
+- [`configRegisterChangeCallback()`](RaftJsonAdvanced#change-callbacks): subscribe to configuration updates.
+- [`configGetConfig()`](RaftJsonAdvanced): access the raw configuration interface.
+- [`modConfig()`](RaftJsonAdvanced#mutable-config-overlay): access the modifiable config interface (same underlying config, with mutable namespace support).
+
+For the broader configuration model see [Configuration](Configuration).
 
 ### Status and diagnostics
 
-- getStatusJSON(): return a JSON status string used by system-level status reporting.
-- getDebugJSON(): return extra debug info as JSON (optional).
-- getSystemName(), getSystemUniqueString(), getFriendlyName(): helpers that expose system identity data to the SysMod.
+- [`getStatusJSON()`](RaftSysModAPI#getstatusjson): return a JSON status string used by system-level status reporting.
+- [`getDebugJSON()`](RaftSysModAPI#getdebugjson): return extra debug info as JSON (optional).
+- [`getSystemName()`, `getSystemUniqueString()`, `getFriendlyName()`](RaftSysModAPI#system-identity): helpers that expose system identity data to the SysMod.
 
 ### Inter-SysMod commands and named values
 
 SysMods can exchange commands and query or set named values without tightly coupling to other module types.
 
-- receiveCmdJSON(): handle an inbound JSON command sent to this SysMod.
-- sysModSendCmdJSON(): send a JSON command to another SysMod.
-- getNamedValue() / setNamedValue(): get or set numeric values by name in this SysMod.
-- getNamedString() / setNamedString(): get or set string values by name in this SysMod.
-- sysModGetNamedValue() / sysModGetNamedString(): query named values from other SysMods.
+- [`receiveCmdJSON()`](RaftSysModAPI#receivecmdjson): handle an inbound JSON command sent to this SysMod.
+- [`sysModSendCmdJSON()`](RaftSysModAPI#sysmodsendcmdjson): send a JSON command to another SysMod.
+- [`getNamedValue()` / `setNamedValue()`](RaftSysModAPI#named-values): get or set numeric values by name in this SysMod.
+- [`getNamedString()` / `setNamedString()`](RaftSysModAPI#named-values): get or set string values by name in this SysMod.
+- [`sysModGetNamedValue()` / `sysModGetNamedString()`](RaftSysModAPI#named-values): query named values from other SysMods.
 
 ### Status change callbacks
 
 SysMods can react to module online/offline transitions.
 
-- setStatusChangeCB(): register callbacks for this SysMod's status changes.
-- clearStatusChangeCBs(): clear callbacks for this SysMod.
-- sysModSetStatusChangeCB(): register a callback for another SysMod's status changes.
+- [`setStatusChangeCB()`](RaftSysModAPI#status-change-callbacks): register callbacks for this SysMod's status changes.
+- [`clearStatusChangeCBs()`](RaftSysModAPI#status-change-callbacks): clear callbacks for this SysMod.
+- [`sysModSetStatusChangeCB()`](RaftSysModAPI#status-change-callbacks): register a callback for another SysMod's status changes.
 
 ### Publishing and state detection
 
 SysMods can publish data and participate in state change detection via the SysManager:
 
-- registerDataSource(): provide a message generator callback for a publish topic and an optional state-change detector callback.
+- [`registerDataSource()`](RegisteringAsADataSource): provide a message generator callback for a publish topic and an optional state-change detector callback. See also [Device Data Publishing](DeviceDataPublishing) and the [StatePublisher SysMod](RaftStatePublisherSysMod).
 
 ### File and stream handling
 
 SysMods can optionally handle file or stream transfers, for example firmware updates or asset uploads.
 
-- fileStreamStart(): called when a file/stream begins.
-- fileStreamDataBlock(): called for each data block.
-- fileStreamCancelEnd(): called for normal completion or cancellation.
-- isSystemMainFWUpdate(), isSystemFileTransferring(), isSystemStreaming(): helpers to query current system transfer activity.
+- [`fileStreamStart()`](ProtocolExchange): called when a file/stream begins.
+- [`fileStreamDataBlock()`](ProtocolExchange): called for each data block.
+- [`fileStreamCancelEnd()`](ProtocolExchange): called for normal completion or cancellation.
+- `isSystemMainFWUpdate()`, `isSystemFileTransferring()`, `isSystemStreaming()`: helpers to query current system transfer activity. See [File Download Protocol](FileDownloadProtocol) for the wire-level details.
 
 ## Publishing State
 

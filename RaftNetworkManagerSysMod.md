@@ -51,7 +51,7 @@ The `NetworkManager` exposes several REST API endpoints to control network setti
 
 ### API List
 
-The API for DeviceManager is included in the [Raft API List](RaftFullAPIList)
+The API for NetworkManager is included in the [Raft API List](RaftFullAPIList)
 
 | Endpoint     | Method | Description                                                 |
 |--------------|--------|-------------------------------------------------------------|
