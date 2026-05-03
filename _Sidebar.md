@@ -14,6 +14,7 @@
 - [Top-Level SysType](TopLevelSysTypeConfig)
 - [Build Process](RaftBuildProcess)
 - [WebUI Build Pipeline](WebUIBuildPipeline)
+- [File System](FileSystem)
 - [Partitions & Flash](PartitionsAndFlashLayout)
 - [Local Dev Libraries](LocalRaftLibraries)
 - [Library Developer Guide](RaftLibraryDeveloperGuide)

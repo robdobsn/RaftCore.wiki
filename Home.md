@@ -31,6 +31,7 @@ Raft currently targets the ESP32 family (ESP32, ESP32-S3, ESP32-C3, ESP32-C6) on
 - [Top-Level SysType Configuration](TopLevelSysTypeConfig) — keys at the root of the SysType JSON
 - [Raft Build Process](RaftBuildProcess) — what happens between `raft build` and a flashed binary
 - [WebUI Build Pipeline](WebUIBuildPipeline) — parcel/npm flow that bundles the Web UI into the FS image
+- [File System](FileSystem) — LittleFS / SPIFFS / SD, including data files in the build, runtime API
 - [Partitions and Flash Layout](PartitionsAndFlashLayout) — partition tables, OTA slot sizing, NVS
 - [Local Raft Development Libraries](LocalRaftLibraries) — overriding fetched components with local checkouts
 - [Library Developer Guide](RaftLibraryDeveloperGuide) — unit tests, examples, `raftdevlibs/`, `linux_unit_tests/` and `devdocs/` conventions for working *on* a Raft library
