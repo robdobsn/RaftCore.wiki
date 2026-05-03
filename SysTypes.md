@@ -16,6 +16,62 @@ The [Raft command line interface](RaftCLI) is the best way to generate an initia
 
 In addition to the folders used to define each SysType, there is a folder called Common inside the systypes folder. SysTypes which share features can use the Common folder to make configuration management simpler. For instance, if the file system contents should be the same for each SysType then this information can be held in the Common folder and the path set in the features.cmake file (see below) set to indicate this.
 
+## Configuration merging (Common + SysType)
+
+The build system **automatically merges** several configuration files from the `Common/` folder with their counterparts in the active SysType folder. This means you can put settings that apply to every variant in `Common/` and only override the ones that differ in the SysType-specific folder. The merge is run by [`scripts/MergeSysTypeConfigs.py`](https://github.com/robdobsn/RaftCore/blob/main/scripts/MergeSysTypeConfigs.py) at the start of every build, and merged outputs are written under `build/<SysType>/raft/`.
+
+| File | How `Common/` and `<SysType>/` are combined |
+|---|---|
+| `SysTypes.json` | **Shallow merge** at the top-level key level. Top-level keys present in the SysType file replace (do not deep-merge) those from `Common/`. Result: `build/<SysType>/raft/SysTypes.json.merged`. |
+| `sdkconfig.defaults` | **Line-by-line merge** keyed on `CONFIG_*` names. SysType lines override Common values for the same key; comments and unrelated lines from both files are preserved. Result: `build/<SysType>/raft/sdkconfig.defaults.merged`. |
+| `DevTypes.json` | **Both files are passed through** to `ProcessDevTypeJsonToC.py`, so device type records can be defined in either folder; `Common/DevTypes.json` is processed first, then `<SysType>/DevTypes.json`. |
+| `features.cmake` | **Not merged** — the SysType file is `include()`-d by CMake, and a SysType `features.cmake` typically calls `include(...)` on the Common file itself before adding overrides. |
+| `partitions.csv` | **Not merged** — the SysType's file is used if present, otherwise the Common one. The chosen file is copied to `build/raft/partitions.csv` so `sdkconfig.defaults` can reference it portably. See [Partitions and Flash Layout](PartitionsAndFlashLayout). |
+| `FSImage/` and `WebUI/` | **Not merged** — paths are resolved per-SysType via the `FS_IMAGE_PATH` and `UI_SOURCE_PATH` variables in `features.cmake`. Multiple SysTypes can point at the same Common folder (e.g. `"../Common/FSImage"`) to share content. |
+
+Key consequences:
+
+- **Top-level keys are atomic in `SysTypes.json`.** The merge is a single `dict.update()` — if `Common/SysTypes.json` defines a `"NetMan"` block and a SysType wants to change just `wifiSTAEn`, the SysType file must repeat the *whole* `"NetMan"` block. There is no nested deep merge, and arrays are never element-wise merged.
+- **`sdkconfig.defaults` does per-key override.** You can override a single `CONFIG_*` value in a SysType without restating the rest of the file.
+- **Anything you put only in `Common/` is automatically inherited.** A SysType with an empty (or absent) `SysTypes.json` will still build using `Common/SysTypes.json` verbatim.
+- **Inspect the merged output** at `build/<SysType>/raft/SysTypes.json.merged` and `build/<SysType>/raft/sdkconfig.defaults.merged` if you are unsure which key won.
+
+### What the shallow merge looks like in practice
+
+Suppose `Common/SysTypes.json` contains a fully-populated bus configuration:
+
+```jsonc
+{
+    "HWDevMan": {
+        "Buses": {
+            "buslist": [
+                { "name": "I2CA", "type": "I2C", "i2cPort": 0, "sdaPin": 21, "sclPin": 22 }
+            ]
+        }
+    }
+}
+```
+
+To use different pins for a variant, the SysType `SysTypes.json` **must repeat the whole `HWDevMan` block**:
+
+```jsonc
+{
+    "HWDevMan": {
+        "Buses": {
+            "buslist": [
+                { "name": "I2CA", "type": "I2C", "i2cPort": 0, "sdaPin": 4, "sclPin": 5 }
+            ]
+        }
+    }
+}
+```
+
+A SysType file that contains only `{"HWDevMan": {"Buses": {"buslist": [{"sdaPin": 4, "sclPin": 5}]}}}` would replace the whole `HWDevMan` value — losing `name`, `type`, `i2cPort` and any other top-level config in `HWDevMan` — and the bus would fail to register.
+
+If a single nested value really does need to vary per device (rather than per variant), prefer **runtime configuration layering** via NVS: see [Configuration](Configuration) and [Advanced RaftJson](RaftJsonAdvanced#nvs-persistence). RaftJson's NVS overrides *are* path-aware, so a single key like `HWDevMan/Buses/buslist[0]/sdaPin` can be persisted without restating the rest of the document.
+
+For the full pipeline, including how the merged files feed into the ESP-IDF build, see [Raft Build Process](RaftBuildProcess#stage-4--raftbootstrapphase2cmake).
+
 ## SysType (and Common) folder contents
 
 Each folder for a specific SysType (and the Common folder) contains the following files and folders ...
@@ -74,8 +130,7 @@ For example, a newly created app might have the following SysType.json contents 
         "apiPrefix": "api/",
     },
     "Publish": {
-        "enable": 1,
-        "pubList": []
+        "enable": 1
     },
     "MainAppSysMod": {
         "exampleGroup": {
@@ -115,7 +170,7 @@ CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 
 # Partition Table
 CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="build_raft_artifacts/partitions.csv"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="build/raft/partitions.csv"
 
 # Ethernet
 CONFIG_ETH_USE_ESP32_EMAC=n
@@ -144,9 +199,18 @@ For more information on partitions.csv [see the ESP IDF documentation](https://d
 
 ### features.cmake
 
-The features.cmake file in the folder specific to a SysType generally just contains a link to the file of the same name in the Common folder.
+The `features.cmake` file in a SysType folder is **included by CMake** (via `include()`), not text-merged. Most SysTypes start with a one-liner that pulls in the Common file and then add or override variables:
 
-Individual settings defined in the features.cmake can be varied from SysType to SysType by simply moving those settings from the Common folder to each of the specific SysType folders.
+```cmake
+# systypes/MyVariant/features.cmake
+include(${CMAKE_CURRENT_LIST_DIR}/../Common/features.cmake)
+
+# Variant-specific overrides go here
+set(IDF_TARGET "esp32s3")
+add_compile_definitions(VARIANT_HAS_OLED=1)
+```
+
+Individual settings can be promoted from `Common/features.cmake` into the SysType `features.cmake` simply by re-`set()`ing them after the `include()` line.
 
 The Common folder features.cmake may look like this:
 
@@ -194,11 +258,17 @@ Simply copy files you want on the file system into this folder.
 
 Note that littlefs (the default file system for raft) supports folders.
 
+For details of the file system itself (LittleFS vs SPIFFS, SD support, runtime API) see [File System](FileSystem).
+
+### DevTypes.json (optional)
+
+Used to declare custom I²C device type records that should be compiled into the firmware in addition to those shipped with [RaftI2C](https://github.com/robdobsn/RaftI2C). The file is auto-discovered: if `Common/DevTypes.json` exists it is processed first, then `<SysType>/DevTypes.json` if present. Both contribute records to the generated `DeviceTypeRecords_generated.h` and `DevicePollRecords_generated.h`. See [Adding an I2C Device Type](AddingAnI2CDeviceType) and [Device Type Record Format](DeviceTypeRecordFormat).
+
 ### WebUI
 
 This folder is used for the web user-interface. Currently the build system assumes that npm install followed by npm run build will be used to build the web UI. This has been used successfully for web UIs built using react and packaged using [parcel](https://parceljs.org/) (which has quite a low output file-size).
 
-For a detailed description of how the build system processes SysType folders, merges Common and SysType-specific files, and generates the file system image, see [Raft Build Process](RaftBuildProcess).
+For a detailed description of how the build system processes SysType folders, merges Common and SysType-specific files, and generates the file system image, see [Raft Build Process](RaftBuildProcess) and [WebUI Build Pipeline](WebUIBuildPipeline).
 
 To enable this build process, uncomment lines at the bottom of the features.cmake file in the systypes/Common folder ...
 
@@ -218,3 +288,12 @@ set(UI_SOURCE_PATH "../Common/WebUI")
 # Uncomment the following line to include a source map for the web UI - this will increase the size of the web UI
 # set(WEB_UI_GEN_FLAGS ${WEB_UI_GEN_FLAGS} --incmap)
 ```
+
+## See also
+
+- [Top-Level SysType Configuration](TopLevelSysTypeConfig) — keys at the root of `SysTypes.json`.
+- [Raft Build Process](RaftBuildProcess) — full pipeline including the merge stages.
+- [WebUI Build Pipeline](WebUIBuildPipeline) — what `UI_SOURCE_PATH` and `FS_IMAGE_PATH` drive.
+- [File System](FileSystem) — runtime view of `FSImage/` content and the `local`/`sd` mounts.
+- [Partitions and Flash Layout](PartitionsAndFlashLayout) — `partitions.csv` rules and OTA layout.
+- [Configuration](Configuration) — how the merged `SysTypes.json` is layered with NVS and runtime overrides at run time.
