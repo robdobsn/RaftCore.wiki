@@ -26,6 +26,19 @@ If the directory does not exist, the component is fetched from GitHub as normal.
 
 ## Setting Up a Local Override
 
+The fastest way is to let [RaftCLI](RaftCLI#local-development-library-checkouts) populate the folder for you:
+
+```bash
+cd <project-root>
+raft libs                              # fetch RaftCore + RaftSysMods + RaftI2C + RaftWebServer at main
+raft libs --branch v1.44.1             # or pin a specific tag
+raft libs --libs RaftI2C               # or fetch just the one you need
+```
+
+Existing checkouts are updated with `git fetch --all --tags` and the requested branch/tag/commit. Repos with uncommitted changes are skipped unless `--force` is given. The destination defaults to `<project-root>/raftdevlibs/` and can be overridden with `--dest`.
+
+To set things up manually instead:
+
 1. Create the `raftdevlibs` folder at the root of your project (alongside `systypes/`, `main/`, etc.):
 
     ```

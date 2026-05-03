@@ -14,6 +14,7 @@ RaftCLI handles the following tasks so you don't have to interact with ESP IDF d
 - **Serial Monitor** provides a built-in serial monitor with command history and auto-reconnect
 - **Remote Logging** provides logging and command handling over an IP (WiFi, etc) link directly to the terminal
 - **OTA update** — sends firmware to a device over WiFi/Ethernet
+- **Local library checkouts** — fetches Raft libraries into a project's [`raftdevlibs/`](LocalRaftLibraries) folder for in-place development
 
 For a detailed description of each build stage that happens after RaftCLI invokes the build, see [Raft Build Process](RaftBuildProcess).
 
@@ -44,7 +45,28 @@ python3 -m pip install esptool
 | `raft ota <ip>` | `raft o` | Over-the-air firmware update |
 | `raft ports` | `raft p` | List serial ports |
 | `raft esptool <args>` | `raft e` | Run esptool directly |
+| `raft libs` | `raft l` | Fetch Raft libraries into `raftdevlibs/` for local development |
 
-Use `--no-docker` (or `-d`) to build with a local ESP IDF instead of Docker. Use `-s <SysType>` to select a specific SysType.
+Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysType>` to select a specific SysType.
 
-Full documentation including all command options [is available on the RaftCLI GitHub page](https://github.com/robdobsn/RaftCLI).
+## Local development library checkouts
+
+`raft libs` fetches Raft libraries into a `raftdevlibs/` folder at the project root, where the [Raft build system](LocalRaftLibraries) will pick them up in place of the normal GitHub fetch. This is the recommended way to develop or debug a Raft library against a real application.
+
+```bash
+raft libs                                    # fetch RaftCore, RaftSysMods, RaftI2C, RaftWebServer at main
+raft libs --branch v1.44.1                   # pin to a specific tag
+raft libs --libs RaftI2C RaftSysMods         # fetch a subset only
+raft libs --account my-fork --libs RaftCore  # fetch from a fork
+raft libs --force                            # update existing checkouts even with uncommitted changes
+```
+
+Existing repositories are updated with `git fetch --all --tags`, the requested branch/tag/commit is checked out, and a fast-forward pull is attempted for branch refs. The command stops before touching a repo with uncommitted changes unless `--force` is given.
+
+See [Local Raft Development Libraries](LocalRaftLibraries) and the [Library Developer Guide](RaftLibraryDeveloperGuide) for what `raftdevlibs/` does at build time.
+
+## Persistent settings
+
+Several options are remembered between invocations — `-p` serial port, `-b` monitor baud, `-f` flash baud, `-v` vendor ID, and `--no-fs`/`--fs` — saved to `build/raft.info` after a successful run. Specify the option again to override the saved value.
+
+Full documentation including all command options [is available in the RaftCLI README](https://github.com/robdobsn/RaftCLI#raft-cli-command-line-interface).
