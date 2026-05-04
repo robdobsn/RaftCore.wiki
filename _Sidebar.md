@@ -48,6 +48,7 @@
 - [Comms Channels](CommsChannels)
 - [ProtocolExchange](ProtocolExchange)
 - [RICREST Protocol](RICRESTProtocol)
+- [Real-Time Streams](RealTimeStreams)
 - [Adding REST Endpoints](RaftRestAPIEndpoints)
 - [Built-in REST Endpoints](RaftCoreAPI)
 - [File Download (OKTO)](FileDownloadProtocol)

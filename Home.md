@@ -79,6 +79,7 @@ Devices and buses:
 - [Comms Channels](CommsChannels) — channel registration, transports, message flow
 - [ProtocolExchange](ProtocolExchange) — the dispatch hub for non-HTTP requests
 - [RICREST Protocol](RICRESTProtocol) — wire formats used over BLE, serial and sockets
+- [Real-Time Streams](RealTimeStreams) — open-ended RICREST streams for low-latency bidirectional data
 - [File Download Protocol (OKTO)](FileDownloadProtocol)
 - [OTA Update Flow](OTAUpdateFlow) — end-to-end view of HTTP-direct + file-stream firmware updates
 - File upload — see [FileManager SysMod](RaftFileManagerSysMod) (`fileupload`)

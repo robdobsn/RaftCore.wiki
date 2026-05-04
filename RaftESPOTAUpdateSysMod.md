@@ -32,7 +32,7 @@
 
 ## Application integration
 
-To make the framework route file-stream uploads (e.g. a `dfStart` over BLE with content type `firmware`) to this SysMod, register it with `ProtocolExchange`:
+To make the framework route file-stream uploads (e.g. a `ufStart` over BLE/WebSocket/serial with content type `firmware`) to this SysMod, register it with `ProtocolExchange`:
 
 ```cpp
 auto* pProtoExch = (ProtocolExchange*)getSysManager()->getSysMod("ProtoExchange");

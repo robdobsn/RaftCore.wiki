@@ -80,7 +80,7 @@ When `msgProtocolCode == MSG_PROTOCOL_RICREST` (`2`), the payload begins with a 
 | `1` | `CMDRESPJSON` | Request as JSON `{ "reqStr": "...", … }`. | Response wrapping the endpoint's JSON output. |
 | `2` | `BODY` | Body chunk for a prior URL request (POST-style data). | — |
 | `3` | `COMMAND_FRAME` | JSON `{ "cmdName": "...", … }` flattened into a query string. | — |
-| `4` | `FILEBLOCK` | A binary chunk of a file/stream session. | — |
+| `4` | `FILEBLOCK` | A binary chunk of a file/stream session. | A binary chunk of a file/stream session. |
 
 ### `URL` (code 0)
 
@@ -130,12 +130,22 @@ The JSON is converted into a request string of the form `cmdName?<flattened-fiel
 
 ```
 byte 0       : 0x04
-bytes 1..3   : streamID         (3 bytes, big-endian — implicit channel context)
-bytes 4..7   : filePos / offset (uint32, big-endian)
-bytes 8..n   : binary payload
+byte 1       : streamID         (uint8, non-zero session ID)
+bytes 2..4   : filePos / offset (24-bit unsigned integer, big-endian)
+bytes 5..n   : binary payload
 ```
 
-Used by the file/stream session machinery (see [File Download Protocol](FileDownloadProtocol) and the upload/firmware-update flows owned by [ProtocolExchange](ProtocolExchange)).
+Used by the file/stream session machinery (see [File Download Protocol](FileDownloadProtocol), [Real-Time Streams](RealTimeStreams), and the upload/firmware-update flows owned by [ProtocolExchange](ProtocolExchange)).
+
+The `streamID` byte identifies the active file/stream session allocated by `ufStart` or `dfStart`. It is an 8-bit field, so non-zero session IDs are representable in the range `1..255`. `streamID` value `0` is reserved internally as `FILE_STREAM_ID_ANY` ("unspecified / match by other criteria") and must not be used for normal FILEBLOCK data belonging to an allocated session.
+
+The stream ID and position are stored as one big-endian 32-bit word in code:
+
+```text
+(streamID << 24) | (filePos & 0x00ffffff)
+```
+
+This limits the per-block file/stream position field to 24 bits. Protocol implementations that need larger transfers must handle that at the session/protocol layer rather than placing position bits in the top byte.
 
 > **Note** — the precise byte offsets above match the constants in `RICRESTMsg.h` (`RICREST_BODY_*`, `RICREST_FILEBLOCK_*`). For exact, copy-pasteable values see that header. If you are implementing a non-Raft client, refer directly to the `decode()` and `encode()` functions in `RICRESTMsg.cpp` rather than transcribing the table.
 
@@ -165,5 +175,6 @@ Asynchronous messages (publishes, reports) use `MSG_TYPE_PUBLISH` / `MSG_TYPE_RE
 - [Communications Stack Overview](CommunicationsStackOverview)
 - [Comms Channels](CommsChannels)
 - [ProtocolExchange](ProtocolExchange)
+- [Real-Time Streams](RealTimeStreams)
 - [Adding REST API Endpoints](RaftRestAPIEndpoints)
 - [File Download Protocol (OKTO)](FileDownloadProtocol)

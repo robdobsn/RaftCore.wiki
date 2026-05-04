@@ -13,7 +13,7 @@ HTTP POST  ─────► │ RaftWebServer                   │
                   └─────────────────────────────────┘         │
                                                               ▼
 BLE / WS / serial ─► RICREST  ──► ProtocolExchange    ──► ESPOTAUpdate
-(dfStart + FileBlock)             (FileStreamSession)      (worker task)
+(ufStart + FileBlock)             (FileStreamSession)      (worker task)
                                                               │
                                                               ▼
                                                        esp_ota_begin
@@ -56,12 +56,12 @@ This path can be disabled per device by setting `OTADirect: 0` in the [`ESPOTAUp
 
 ## Path B — File-stream over RICREST (BLE / WebSocket / serial)
 
-Used by the [raftjs](https://github.com/robdobsn/RaftJS) browser library and any RICREST client. The wire protocol is the [File Download Protocol's](FileDownloadProtocol) upload counterpart — a `dfStart` command opens the session, a sequence of binary `FileBlock` RICREST messages carry the payload, and `dfEnd` closes it.
+Used by the [raftjs](https://github.com/robdobsn/RaftJS) browser library and any RICREST client. The wire protocol is the [File Download Protocol's](FileDownloadProtocol) upload counterpart — a `ufStart` command opens the session, a sequence of binary `FileBlock` RICREST messages carry the payload, and `ufEnd` closes it.
 
 The routing inside the device:
 
 1. **Comms layer** decodes the framed `CommsChannelMsg` (RICSerial / RICFrame / RICJSON) and hands it to [`ProtocolExchange::processEndpointMsg`](ProtocolExchange).
-2. The RICREST `URL` element `dfStart?fileType=fwupd&...` is dispatched to a built-in handler that opens a `FileStreamSession` of content type **firmware** on the originating channel.
+2. The RICREST command frame `ufStart` with firmware file type/destination is dispatched to a built-in handler that opens a `FileStreamSession` of content type **firmware** on the originating channel.
 3. `ProtocolExchange` looks up its registered FW-update handler via the hook installed at boot by `ESPOTAUpdate::setup()`:
 
     ```cpp
@@ -69,7 +69,7 @@ The routing inside the device:
     ```
 
    That hook tells `FileStreamSession` to forward every block to `ESPOTAUpdate::fileStreamDataBlock()` — exactly the same entry point used by Path A.
-4. Each RICREST `FileBlock` element carries `(filePos, payload)`; the session reassembles them in order, applies flow control (batch ACKs, heap-watermark throttling, retries), and pushes blocks at the FW handler.
+4. Each RICREST `FileBlock` element carries `(streamID, filePos, payload)` where `streamID` is the non-zero session ID returned by `ufStart` and `filePos` is the lower 24 bits of the FILEBLOCK position word. The session reassembles blocks in order, applies flow control (batch ACKs, heap-watermark throttling, retries), and pushes blocks at the FW handler.
 5. From this point onward the worker-task / `esp_ota_*` / restart sequence is identical to Path A.
 
 The notable differences from Path A:
@@ -78,9 +78,9 @@ The notable differences from Path A:
 |---|---|---|
 | Transport | TCP, single connection | BLE / WebSocket / serial via channels |
 | Framing | Raw octets in HTTP body | RICREST `FileBlock` elements |
-| Flow control | `apiReadyToReceiveData` pauses body | `dfAck` batched OKTO acks + heap watermark |
+| Flow control | `apiReadyToReceiveData` pauses body | `okto` batched OKTO acks + heap watermark |
 | Multi-session | One at a time | Up to `MAX_SIMULTANEOUS_FILE_STREAM_SESSIONS` (3) per ProtocolExchange |
-| Cancel | Connection close | `dfCancel` RICREST message |
+| Cancel | Connection close | `ufCancel` RICREST message |
 
 For full wire-level details of the file-stream side see [File Download Protocol](FileDownloadProtocol) (the upload direction reuses the same OKTO batching scheme).
 
@@ -129,7 +129,7 @@ fs,       data, 0x83,    0x380000, 0x080000
 |---|---|
 | `esp_ota_begin` fails | Worker sets `_otaDirectInProgress = false`, status `lastOTAUpdateResult = "Failed"`. Subsequent blocks are still drained but ignored. |
 | `esp_ota_write` returns non-OK | Same as above; the partial image stays on the inactive slot but is never marked bootable. |
-| Cancel (Path B `dfCancel`, or session timeout) | `fileStreamCancelEnd()` enqueues a cancel marker; worker calls `completeOTAUpdate(true)` which abandons the write. |
+| Cancel (Path B `ufCancel`, or session timeout) | `fileStreamCancelEnd()` enqueues a cancel marker; worker calls `completeOTAUpdate(true)` which abandons the write. |
 | Worker queue full / heap low (BLE) | Block sender pauses; transfer resumes on next batch ack. See [BLE publish-throughput notes](RaftBLEManagerSysMod#throughput-and-tuning). |
 | New image fails to boot | The bootloader keeps the old image marked as the rollback target — not implemented in `ESPOTAUpdate` today; the new image is unconditionally marked bootable on a clean `esp_ota_end`. Applications that want rollback must call `esp_ota_mark_app_valid_cancel_rollback()` themselves after boot, with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y` in sdkconfig. |
 

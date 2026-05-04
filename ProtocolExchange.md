@@ -64,7 +64,7 @@ If processing exceeds `MSG_PROC_SLOW_PROC_THRESH_MS` (50 ms) a warning is logged
 | `Body` | Inbound | Body data accompanying a previously-issued URL request (chunked POST-style flow). |
 | `CmdRespJSON` | Both | JSON command/response payload. Used for responses, and as an alternative inbound request format that carries `reqStr` + body in one JSON. |
 | `CommandFrame` | Inbound | A JSON object with `cmdName` and arbitrary fields, treated as `cmdName?key=value&...`. |
-| `FileBlock` | Inbound | A binary chunk of an active file/stream session (filePos + payload). |
+| `FileBlock` | Inbound | A binary chunk of an active file/stream session (`streamID` + 24-bit file position + payload). |
 
 For the wire layout of each element see [RICREST Protocol](RICRESTProtocol).
 
@@ -73,10 +73,19 @@ For the wire layout of each element see [RICREST Protocol](RICRESTProtocol).
 `ProtocolExchange` owns up to `MAX_SIMULTANEOUS_FILE_STREAM_SESSIONS` (3) `FileStreamSession` objects. A session is created on demand when:
 
 - A `dfStart` command (file download — see [File Download Protocol](FileDownloadProtocol)) is received.
-- An upload is started.
+- An upload is started with `ufStart`.
+- A real-time stream is started with `ufStart` and `fileType: "rtstream"` (see [Real-Time Streams](RealTimeStreams)).
 - A firmware update is initiated.
 
-Each session is identified by a unique `streamID`, a channel ID (so concurrent sessions on different channels don't collide), and a content type / flow type. Inbound `FileBlock` RICREST messages are routed to the matching session by stream ID.
+Each session is identified by a unique `streamID`, a channel ID (so concurrent sessions on different channels don't collide), and a content type / flow type. Stream IDs on the wire are non-zero values; `0` is reserved as `FILE_STREAM_ID_ANY` for internal lookup cases where the stream ID is unspecified. Normal FILEBLOCK data for an allocated upload, download, or real-time stream must carry the non-zero session ID in the FILEBLOCK header.
+
+Inbound `FileBlock` RICREST messages are routed to the matching session by stream ID. The FILEBLOCK header encodes stream identity and position as one big-endian 32-bit word:
+
+```text
+(streamID << 24) | (filePos & 0x00ffffff)
+```
+
+The low 24 bits are the position within the file/stream. The high byte is not available for file position data.
 
 `ProtocolExchange::loop()` services every active session and removes inactive ones. When file/stream/firmware-update activity changes, the registered `fileStreamActivityHookFn` is invoked so SysManager can update its busy-state indicator.
 
@@ -109,5 +118,6 @@ RaftRetCode handleFileUploadBlock(const String& req,
 - [Communications Stack Overview](CommunicationsStackOverview)
 - [Comms Channels](CommsChannels)
 - [RICREST Protocol](RICRESTProtocol)
+- [Real-Time Streams](RealTimeStreams)
 - [Adding REST API Endpoints](RaftRestAPIEndpoints)
 - [File Download Protocol (OKTO)](FileDownloadProtocol)

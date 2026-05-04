@@ -46,15 +46,30 @@ The server responds with:
 |-------|-------------|
 | `batchMsgSize` | Actual block size (may be clamped by channel limits) |
 | `batchAckSize` | Actual batch ack size |
-| `streamID` | Session identifier for this transfer |
+| `streamID` | Non-zero session identifier for this transfer. The FILEBLOCK field can represent `1..255`; `0` is reserved internally as `FILE_STREAM_ID_ANY` and is not a valid data-block session ID. |
 | `fileLen` | Total file size in bytes |
 | `crc16` | **Present only when CRC is computed at start** (legacy mode or old firmware). CRC-16/CCITT of the entire file, hex-encoded. |
 
 ### Data Blocks
 
 The server sends file data as binary RICREST file-block frames. Blocks are sent in batches of `batchAckSize`. Each block contains:
-- File position (byte offset)
+- The allocated `streamID` from `dfStart`
+- File position (24-bit byte offset)
 - Block data
+
+The FILEBLOCK header encodes the stream ID and file position as:
+
+```text
+[streamID:1 byte][filePos:3 bytes big-endian][payload:N bytes]
+```
+
+Equivalently, the implementation stores the header position word as:
+
+```text
+(streamID << 24) | (filePos & 0x00ffffff)
+```
+
+Download FILEBLOCKs for a `dfStart` session must carry the same non-zero `streamID` returned in the `dfStart` response. `streamID 0` means "unspecified / any" inside the session lookup code and must not be emitted for normal transfer data.
 
 ### Acknowledgement (dfAck)
 
@@ -70,6 +85,8 @@ After receiving a batch of blocks, the client sends an acknowledgement:
 ```
 
 The `okto` field tells the server how many bytes have been successfully received. The server uses this to advance its send window. If no ack is received within the timeout, the server retries from the last acknowledged position.
+
+The `streamID` field must match the active `dfStart` session being acknowledged.
 
 ### End (dfEnd)
 
@@ -172,4 +189,6 @@ Client-side files in `raftjs/src/`:
 | File | Purpose |
 |------|---------|
 | `RaftFileHandler.ts` | File download orchestration, CRC verification |
-| `RaftTypes.ts` | Response type definitions (`RaftFileDownloadStartResp`, `RaftFileDownloadEndResp`) |
+| `RaftTypes.ts` | Response type definitions, including `RaftFileStartResp` and `RaftFileDownloadResult` |
+
+For upload-style finite and open-ended streams that use `ufStart`, see [Real-Time Streams](RealTimeStreams) and [ProtocolExchange](ProtocolExchange).

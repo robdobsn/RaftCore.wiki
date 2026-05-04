@@ -9,6 +9,7 @@ For per-layer detail see:
 - [RICREST Protocol](RICRESTProtocol) — wire formats used over non-HTTP transports
 - [Adding REST API Endpoints](RaftRestAPIEndpoints) — registering endpoints from a SysMod
 - [File Download Protocol (OKTO)](FileDownloadProtocol) — stream/file-block transfer that runs through this stack
+- [Real-Time Streams](RealTimeStreams) — open-ended `rtstream` sessions over RICREST `FILEBLOCK` frames
 
 ---
 
