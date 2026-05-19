@@ -5,16 +5,39 @@ The API for DeviceManager is included in the [Raft API List](RaftFullAPIList)
 ## 1. `/devman/typeinfo`
 
 ### Description:
-This endpoint is used to retrieve detailed information about a specific device type on a given bus. It returns information such as the device's capabilities, status, and configuration details.
+This endpoint operates in **two modes**:
+
+1. **Type lookup** — supply a `type` parameter (device type name or device type index) to retrieve the static device type record from the firmware's device type database.
+2. **Per-device lookup** — supply a `deviceid` (or `bus`+`addr`) to retrieve the type record for the device actually instantiated/detected at that address, along with optional sidecar fields (`name`, `role`) that have been assigned to that specific instance.
+
+Per-device lookup is preferred when the caller wants instance-specific metadata (e.g. the friendly name or role tag) in addition to the type description.
 
 | GET Parameter | Type   | Required | Description                                          |
-|-----------|--------|----------|------------------------------------------------------|
-| `type`    | string | Yes      | The type name of the device to retrieve information for.|
+|-|-|-|-|
+| `type`     | string | Type-lookup mode | The type name (e.g. `LSM6DS`) **or** numeric device type index. |
+| `deviceid` | string | Per-device mode  | Canonical device identifier `<busNum>_<hexAddr>` (e.g. `1_6a`). For a static device the bus number is `0`. |
+| `bus`      | string | Per-device mode  | Bus name (e.g. `I2CA`) or bus number — used together with `addr`. |
+| `addr`     | string | Per-device mode  | Device address as plain hex without `0x` prefix (e.g. `6a`). |
 
-### Example Request:
-`/devman/typeinfo?type=LSM6DS`
+> Note: A request with only `bus` (no `addr`) is treated as legacy type-name lookup mode (e.g. `?bus=I2CA&type=LSM6DS`) for backward compatibility.
 
-### Example Success Response:
+### Example Requests:
+
+```
+# Type lookup by name
+/devman/typeinfo?type=LSM6DS
+
+# Type lookup by type index
+/devman/typeinfo?type=5
+
+# Per-device lookup (canonical id)
+/devman/typeinfo?deviceid=1_6a
+
+# Per-device lookup (bus + addr)
+/devman/typeinfo?bus=I2CA&addr=6a
+```
+
+### Example Success Response (type-lookup mode):
 ```json
 {
     "req": "/devman/typeinfo?type=LSM6DS",
@@ -115,8 +138,28 @@ This endpoint is used to retrieve detailed information about a specific device t
 ```
 
 Other failure reasons:
-- `failTypeMissing`: Missing `type` parameter.
+- `failTypeMissing`: Missing `type` parameter (in type-lookup mode).
 - `failTypeNotFound`: The specified type was not found.
+- `failInvalidDeviceId`: `deviceid` was supplied but is malformed.
+- `failBusNotFound`: The supplied bus name/number could not be resolved.
+- `failDeviceNotFound`: Per-device lookup could not find an installed/detected device at the supplied address.
+
+### Per-device lookup response
+
+When `deviceid` (or `bus`+`addr`) is supplied, the response also contains the canonical fields below. The `name` field is omitted entirely when no friendly name is mapped, and `role` is omitted when the role is the default (`normal`).
+
+```json
+{
+    "req": "/devman/typeinfo?deviceid=1_6a",
+    "rslt": "ok",
+    "devinfo": { "name": "LSM6DS", "desc": "6-Axis IMU", ... },
+    "dtIdx": 5,
+    "name": "IMU1",
+    "role": "system"
+}
+```
+
+If the device has no type record (e.g. some statically-instantiated devices), `devinfo` is omitted but `dtIdx`, `name`, and `role` are still returned.
 
 ## 2. `/devman/cmdraw`
 
@@ -377,3 +420,107 @@ Starts a demo device instance (if enabled) with a configurable sample rate, dura
 ### Error Responses:
 
 - `failDemoDeviceExists`: The demo device already exists.
+
+## 8. `/devman/setname`
+
+**Description**:
+Assign a friendly name to a device. The mapping is held in DeviceManager's in-memory name map and applies to both statically-instantiated devices and bus-detected devices. Names assigned via this endpoint are not persisted across restarts — to persist them, add a `name` field on the corresponding `Devices` entry (or a top-level `DeviceNames` map) in the SysType configuration.
+
+**Method**: `GET`
+
+### URL Parameters:
+
+| Parameter | Type | Required | Description |
+|-|-|-|-|
+| `deviceid` | string | Yes | Canonical device identifier `<busNum>_<hexAddr>` (use `0_<hexAddr>` for statically-instantiated devices). |
+| `name`     | string | Yes | Friendly name to assign. Must be non-empty. |
+
+### Example Requests:
+
+```
+/devman/setname?deviceid=1_6a&name=IMU1
+/devman/setname?deviceid=0_0&name=MotorControl
+```
+
+### Error Responses:
+
+- `failDeviceIdMissing`: No `deviceid` parameter supplied.
+- `failNameMissing`: No `name` parameter supplied (or empty).
+- `failInvalidDeviceId`: The supplied `deviceid` could not be parsed.
+
+## 9. `/devman/setrole`
+
+**Description**:
+Assign a role string to a device. Roles allow callers to distinguish between standard published measurement devices (default role `normal`) and devices that should be treated as system infrastructure (role `system`, e.g. a fuel gauge, charger, or RTC). The role is reflected in the per-device `/devman/typeinfo` response and can be used as a filter for `/devman/listdevs`.
+
+The mapping is held in-memory; pass `role=normal` or an empty `role` to clear it. To assign a role persistently, set the `role` field on the corresponding entry in the SysType `Devices` array (see [DeviceManager Settings](DeviceManagerSettings)).
+
+**Method**: `GET`
+
+### URL Parameters:
+
+| Parameter | Type | Required | Description |
+|-|-|-|-|
+| `deviceid` | string | Yes | Canonical device identifier `<busNum>_<hexAddr>`. |
+| `role`     | string | Yes (may be empty) | Role string; common values are `normal` (default) and `system`. Empty or `normal` clears the mapping. |
+
+### Example Requests:
+
+```
+/devman/setrole?deviceid=1_36&role=system
+/devman/setrole?deviceid=1_36&role=normal    # clears the role
+```
+
+### Error Responses:
+
+- `failDeviceIdMissing`: No `deviceid` parameter supplied.
+- `failInvalidDeviceId`: The supplied `deviceid` could not be parsed.
+
+## 10. `/devman/listdevs`
+
+**Description**:
+Enumerate currently-known devices. The list contains:
+
+- All statically-instantiated devices (those configured via the `Devices` array with a `class` field).
+- All bus-detected devices that the bus has successfully identified.
+
+Undetected bus addresses are intentionally **not** reported. An optional `role` filter restricts the result to devices with the supplied role string.
+
+Each entry contains the canonical `deviceid` and, when set/non-default, optional `name` and `role` sidecar fields plus the `dtIdx` (device type index) when known.
+
+**Method**: `GET`
+
+### URL Parameters:
+
+| Parameter | Type | Required | Description |
+|-|-|-|-|
+| `role` | string | No | Filter the result to devices whose role exactly matches (case-insensitive). E.g. `role=system` returns only system-tagged devices. |
+
+### Example Requests:
+
+```
+/devman/listdevs
+/devman/listdevs?role=system
+/devman/listdevs?role=normal
+```
+
+### Example Success Response:
+
+```json
+{
+    "req": "devman/listdevs",
+    "rslt": "ok",
+    "devices": [
+        { "deviceid": "0_0",  "name": "MotorControl",        "dtIdx": 12 },
+        { "deviceid": "1_36", "role": "system",              "dtIdx": 7  },
+        { "deviceid": "1_6a", "name": "IMU1",                "dtIdx": 5  }
+    ]
+}
+```
+
+### Notes:
+
+- `name` is only present in entries that have a friendly name mapped.
+- `role` is omitted when the role is the default (`normal`).
+- `dtIdx` is omitted when the device type has not been identified.
+

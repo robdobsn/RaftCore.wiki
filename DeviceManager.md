@@ -33,6 +33,15 @@ DeviceManager relies on the DeviceFactory to create devices from the `class` fie
 
 If a device provides a type record, DeviceManager registers it with the device type records and assigns a type index. The type information is used by the REST API (`/devman/typeinfo`) and by published device data.
 
+## Device names and roles
+
+DeviceManager maintains two per-device maps that are independent of the device type record:
+
+- **Name map** — associates a friendly name (e.g. `IMU1`, `FuelGauge`) with a `RaftDeviceID`. Names can be configured via the `name` field on a `Devices` entry, via a top-level `DeviceNames` map, or assigned at runtime through [`/devman/setname`](DeviceManagerRESTAPI#8-devmansetname).
+- **Role map** — associates a role string (default `normal`, or e.g. `system`) with a `RaftDeviceID`. Roles allow callers to distinguish system-infrastructure devices (fuel gauges, RTCs, chargers) from standard published measurement devices. Roles can be configured via the `role` field on a `Devices` entry or assigned at runtime through [`/devman/setrole`](DeviceManagerRESTAPI#9-devmansetrole). The current role is reported by per-device `/devman/typeinfo` requests and by [`/devman/listdevs`](DeviceManagerRESTAPI#10-devmanlistdevs).
+
+A `Devices` entry that omits the `class` field is treated as a **bus-tagging entry** — it does not instantiate a device but instead assigns a `name` and/or `role` to a bus-discovered device identified by its `bus`+`addr`. See [DeviceManager Settings](DeviceManagerSettings) for the full schema.
+
 ## Status, events, and named values
 
 - **Named values**: `getNamedValue()` and `getNamedString()` use the form `DeviceName.paramName` to query values on a specific device; `setNamedValue()` and `setNamedString()` route writes the same way.
