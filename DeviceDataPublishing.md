@@ -453,44 +453,54 @@ See [DeviceManager API](DeviceManager#1-devmantypeinfo) for details on the type 
 
 The `devbin` topic publishes the same device data as `devjson` but in a compact binary format optimized for bandwidth-constrained channels (such as BLE).
 
-### Frame Layout
+### Frame Layout (Current Format)
+
+A devbin frame starts with a 3-byte envelope followed by zero or more per-device records:
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│ Byte 0     │ magic+version │ 0xDB = devbin v1               │
-│ Byte 1     │ topicIndex    │ 0x00–0xFE; 0xFF = no topic     │
-│ Bytes 2…N  │ device records (zero or more, back-to-back)    │
-└─────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│ Byte 0     │ magic+version  │ 0xDB = devbin (valid range 0xDB–0xDF) │
+│ Byte 1     │ topicIndex     │ 0x00–0xFE; 0xFF = no topic            │
+│ Byte 2     │ envelopeSeqNum │ uint8, wrapping — detects dropped     │
+│            │                │ frames on lossy channels              │
+│ Bytes 3…N  │ device records (zero or more, back-to-back)           │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-A receiver should reject any frame whose first byte is not in the range `0xDB`–`0xDF` (the valid range for devbin v1–v5). The upper nibble `0xD` is a constant identifier; the lower nibble minus `0xA` gives the version number.
+A receiver should reject any frame whose first byte is not in the range `0xDB`–`0xDF`. The upper nibble `0xD` is a constant identifier; the lower nibble minus `0xA` gives the version number.
 
-### Per-Device Record Layout
+> **Transport prefix**: when a devbin frame is delivered as a published message (e.g. over BLE or WebSocket via the RICREST protocol), the transport layer prepends a 2-byte message type (e.g. `0x0080`). The envelope magic byte is therefore found at offset 2 of the received message. The offsets in this page are relative to the start of the devbin frame itself.
 
-Each record is self-framed with a 2-byte length prefix. Multiple records are concatenated with no separator. The minimum record body size is 7 bytes.
+> **Older formats**: firmware built against RaftCore versions before v1.41.1 emits earlier devbin layouts (no envelope and/or different record framing). See [Format History and Backwards Compatibility](#format-history-and-backwards-compatibility) below.
+
+### Per-Device Record Layout (Current Format)
+
+Each record is self-framed with a 2-byte length prefix. Multiple records are concatenated with no separator. The minimum record body size is 8 bytes.
 
 ```
 Offset  Size  Field
 ──────  ────  ──────────────────────────────────────────────────────
-0       2     recordLen   uint16 big-endian
-                          Number of bytes that follow (= record body size).
-                          Minimum value is 7.
-2       1     busInfo     Bit  [7]   : 1 = device online, 0 = offline
-                          Bit  [6]   : 1 = pending deletion, 0 = normal
-                          Bits [5:4] : reserved (should be 0)
-                          Bits [3:0] : bus number (0–15)
-                                       0 = directly connected (not on a bus)
-                                       1… = bus index (matches devjson outer key)
-3       4     address     uint32 big-endian
-                          Bus address (e.g. I2C 7-bit address in bits [6:0]).
-                          Combined with bus number, uniquely identifies the device.
-7       2     devTypeIdx  uint16 big-endian
-                          Index into the device-type table. Use the DeviceTypeRecords
-                          API or /devman/typeinfo to resolve to a name and decode schema.
-9       *     pollData    Variable-length device poll payload.
-                          Length = recordLen − 7.
-                          Content and encoding are device-type-specific (same bytes
-                          as the hex-encoded `x` field in devjson).
+0       2     recordLen    uint16 big-endian
+                           Number of bytes that follow (= record body size).
+                           Minimum value is 8.
+2       1     busInfo      Bit  [7]   : 1 = device online, 0 = offline
+                           Bit  [6]   : 1 = pending deletion, 0 = normal
+                           Bits [5:4] : reserved (should be 0)
+                           Bits [3:0] : bus number (0–15)
+                                        0 = directly connected (not on a bus)
+                                        1… = bus index (matches devjson outer key)
+3       4     address      uint32 big-endian
+                           Bus address (e.g. I2C 7-bit address in bits [6:0]).
+                           Combined with bus number, uniquely identifies the device.
+7       2     devTypeIdx   uint16 big-endian
+                           Index into the device-type table. Use the DeviceTypeRecords
+                           API or /devman/typeinfo to resolve to a name and decode schema.
+9       1     deviceSeqNum uint8, wrapping — per-device sequence counter for
+                           detecting dropped records for an individual device.
+10      *     samples      Length-prefixed samples, repeated to the end of the record:
+                           [sampleLen (1 byte)][sampleData (sampleLen bytes)] × N
+                           sampleData is the device poll payload (same bytes as the
+                           hex-encoded `x` field in devjson: timestamp + attribute data).
 ```
 
 > **Device identity**: the pair `(busNumber, address)` uniquely identifies a physical device within a devbin frame. This matches the devjson representation where bus number is the outer decimal-string key and address is the inner lowercase-hex-string key.
@@ -529,42 +539,51 @@ isPendingDeletion = (busInfoByte & 0x40) != 0;   // Bit 6
 | `false`    | `false`             | Offline | Device unavailable, may return |
 | `false`    | `true`              | Pending Deletion | Remove device from tracking — final message |
 
-### Example Frame Breakdown
+### Example Frame Breakdown (Current Format)
 
-Using the example with two magnetic rotation sensors on bus 1 (I2C addresses 0x06 = 6 and 0x36 = 54), with topic index 3 and devbin v1:
+Using the example with two magnetic rotation sensors on bus 1 (I2C addresses 0x06 = 6 and 0x36 = 54), with topic index 3, each record carrying one 4-byte sample (2-byte timestamp + 2-byte angle):
 
 ```
-Byte Array (decimal notation):
-[219, 3,           // Byte 0: magic+version 0xDB (v1); Byte 1: topicIndex 3
- 0, 11,            // Record 1 recordLen: 11 bytes follow
- 129,              // busInfo: bus 1, online (0x81)
- 0, 0, 0, 6,       // address: 6 (big-endian)
- 0, 16,            // devTypeIdx: 16
- 67, 155, 5, 224,  // pollData: 0x439b05e0
- 0, 11,            // Record 2 recordLen: 11 bytes follow
- 129,              // busInfo: bus 1, online (0x81)
- 0, 0, 0, 54,      // address: 54 (= 0x36) (big-endian)
- 0, 15,            // devTypeIdx: 15
- 67, 86, 11, 189]  // pollData: 0x43560bbd
+Hex dump (whitespace added for clarity):
+DB 03 07                       // envelope: magic 0xDB, topicIndex 3, envelopeSeqNum 7
+00 0D                          // Record 1 recordLen: 13 bytes follow
+81                             // busInfo: bus 1, online (0x81)
+00 00 00 06                    // address: 6 (big-endian)
+00 10                          // devTypeIdx: 16
+2A                             // deviceSeqNum: 42
+04                             // sampleLen: 4
+43 9B 05 E0                    // sampleData: 0x439b05e0 (timestamp + angle)
+00 0D                          // Record 2 recordLen: 13 bytes follow
+81                             // busInfo: bus 1, online (0x81)
+00 00 00 36                    // address: 54 (= 0x36) (big-endian)
+00 0F                          // devTypeIdx: 15
+07                             // deviceSeqNum: 7
+04                             // sampleLen: 4
+43 56 0B BD                    // sampleData: 0x43560bbd (timestamp + angle)
 ```
 
-**Frame header:**
-- Byte 0: `0xDB` — magic byte indicating devbin v1
+**Envelope:**
+- Byte 0: `0xDB` — magic byte indicating devbin
 - Byte 1: `3` — topic index (resolves to `"devbin"` via `GET /api/pubtopics`)
+- Byte 2: `7` — envelope sequence number (increments by 1 per published frame, wraps at 255)
 
 **Record 1 (device at address 6, I2C 0x06):**
-- Bytes 2–3: recordLen = `0x000B` (11 bytes)
-- Byte 4: busInfo = `0x81` (bus 1, online)
-- Bytes 5–8: address = `0x00000006`
-- Bytes 9–10: devTypeIdx = `0x0010` (16)
-- Bytes 11–14: pollData = `0x439b05e0`
+- recordLen = `0x000D` (13 bytes)
+- busInfo = `0x81` (bus 1, online)
+- address = `0x00000006`
+- devTypeIdx = `0x0010` (16)
+- deviceSeqNum = `0x2A` (42)
+- one sample: sampleLen = 4, sampleData = `0x439b05e0`
 
 **Record 2 (device at address 54, I2C 0x36):**
-- Bytes 15–16: recordLen = `0x000B` (11 bytes)
-- Byte 17: busInfo = `0x81` (bus 1, online)
-- Bytes 18–21: address = `0x00000036` (54 decimal)
-- Bytes 22–23: devTypeIdx = `0x000F` (15)
-- Bytes 24–27: pollData = `0x43560bbd`
+- recordLen = `0x000D` (13 bytes)
+- busInfo = `0x81` (bus 1, online)
+- address = `0x00000036` (54 decimal)
+- devTypeIdx = `0x000F` (15)
+- deviceSeqNum = `0x07`
+- one sample: sampleLen = 4, sampleData = `0x43560bbd`
+
+A record containing several buffered samples simply repeats `[sampleLen][sampleData]` — e.g. two 7-byte accelerometer samples appear as `07 xx…(7 bytes) 07 xx…(7 bytes)` with `recordLen` covering the whole record body.
 
 This carries the same information as the equivalent devjson message:
 ```json
@@ -601,17 +620,21 @@ Both represent the same data and are decoded identically using the device type s
 | `0xDC`      | 2       | Reserved. Planned for connection-type field.   |
 | `0xDD–0xDF` | 3–5     | Reserved for future use.                       |
 
+> **Note**: the magic byte has remained `0xDB` across all envelope generations so far — it identifies the frame as devbin but does **not** distinguish the structural generations described in [Format History](#format-history-and-backwards-compatibility). Receivers that need to support older firmware must detect the generation structurally (see below).
+
 ### Decoding Process
 
-To decode a devbin frame:
+To decode a current-format devbin frame:
 
 1. **Validate Magic Byte**: Check that byte 0 is in the range `0xDB`–`0xDF`. Reject any frame outside this range. Extract version as `frame[0] - 0xDA`.
 
 2. **Read Topic Index**: Byte 1 is the topic index (`0xFF` = no topic).
 
-3. **Loop Through Records**: Starting at offset 2, for each record:
+3. **Read Envelope Sequence Number**: Byte 2 — compare with the previous frame's value to detect dropped frames.
 
-   a. **Read recordLen** (2 bytes, big-endian) — this is the size of the record body (bytes that follow, not including the 2 length bytes). Minimum valid value is 7.
+4. **Loop Through Records**: Starting at offset 3, for each record:
+
+   a. **Read recordLen** (2 bytes, big-endian) — this is the size of the record body (bytes that follow, not including the 2 length bytes). Minimum valid value is 8.
 
    b. **Extract busInfo** (1 byte)
       - Bus number = `byte & 0x0F`
@@ -623,13 +646,15 @@ To decode a devbin frame:
 
    d. **Extract devTypeIdx** (2 bytes, big-endian)
 
-   e. **Process pollData** (remaining `recordLen − 7` bytes)
-      - Same decoding as devjson `x` field
-      - Extract timestamp (variable-length microsecond encoding)
-      - Parse attribute values using the device type schema
-      - May contain multiple time-series data points
+   e. **Extract deviceSeqNum** (1 byte) — per-device drop detection
 
-4. **Advance offset** by `recordLen + 2` bytes and repeat until the end of the frame.
+   f. **Process samples** (remaining `recordLen − 8` bytes)
+      - Read `sampleLen` (1 byte), then `sampleLen` bytes of sampleData
+      - Each sampleData is decoded exactly like the devjson `x` field:
+        extract timestamp, then parse attribute values using the device type schema
+      - Repeat until the record body is exhausted
+
+5. **Advance offset** by `recordLen + 2` bytes and repeat until the end of the frame.
 
 ### Decoding Pseudocode
 
@@ -638,8 +663,9 @@ def decode_devbin(frame: bytes) -> dict:
     assert frame[0] in range(0xDB, 0xE0), "not a devbin frame"
     version   = frame[0] - 0xDA          # 1 for v1
     topic_idx = frame[1]                 # 0xFF = no topic
+    env_seq   = frame[2]                 # wrapping frame counter
     records   = []
-    offset    = 2
+    offset    = 3
     while offset < len(frame):
         record_len = (frame[offset] << 8) | frame[offset + 1]
         body       = frame[offset + 2 : offset + 2 + record_len]
@@ -649,16 +675,87 @@ def decode_devbin(frame: bytes) -> dict:
         bus_number = bus_info & 0x0F
         address    = int.from_bytes(body[1:5], 'big')
         dev_type   = int.from_bytes(body[5:7], 'big')
-        poll_data  = body[7:]
+        dev_seq    = body[7]
+        samples    = []
+        pos        = 8
+        while pos < len(body):
+            sample_len = body[pos]
+            samples.append(body[pos + 1 : pos + 1 + sample_len])
+            pos += 1 + sample_len
         records.append({
             "bus": bus_number, "addr": address,
             "devType": dev_type, "online": is_online,
             "pendingDeletion": is_pending_deletion,
-            "data": poll_data,
+            "deviceSeq": dev_seq, "samples": samples,
         })
         offset += 2 + record_len
-    return {"version": version, "topicIdx": topic_idx, "devices": records}
+    return {"version": version, "topicIdx": topic_idx,
+            "envelopeSeq": env_seq, "devices": records}
 ```
+
+### Format History and Backwards Compatibility
+
+The devbin format has evolved through three generations. The generation is determined by the RaftCore version the firmware was built against:
+
+| Generation | RaftCore versions | Envelope | Record header | Samples |
+|------------|-------------------|----------|---------------|---------|
+| **Legacy** | ≤ v1.39.1 (e.g. RoboticalCogFW v1.9.5, which pins RaftCore v1.20.2) | none — records start at frame offset 0 | 7 bytes: busInfo, address, devTypeIdx | fixed-size, back-to-back: `[timestamp:2][payload:fixedSize] × N` — no per-sample length |
+| **Transitional** | v1.39.2 – v1.40.1 | 2 bytes: magic (`0xDB`) + topicIndex | 7 bytes (as legacy) | fixed-size (as legacy) |
+| **Current** | ≥ v1.41.1 | 3 bytes: magic (`0xDB`) + topicIndex + envelopeSeqNum | 8 bytes: adds deviceSeqNum | length-prefixed: `[sampleLen:1][sampleData] × N` |
+
+Key differences introduced by the current format:
+
+1. **3-byte envelope** — adds `envelopeSeqNum` for whole-frame drop detection.
+2. **`deviceSeqNum`** byte after `devTypeIdx` — per-device drop detection.
+3. **Length-prefixed samples** — each sample carries its own 1-byte length, allowing variable-length samples; legacy samples were fixed-size, derived from the device type schema.
+4. **Pending-deletion flag** (`busInfo` bit 6) is only meaningful in the current format; legacy firmware never set it.
+
+#### Legacy Example (same devices as above)
+
+The same two rotation-sensor readings in the legacy format (RaftCore ≤ v1.39.1 / Cog v1.9.5):
+
+```
+Hex dump (whitespace added for clarity):
+00 0B                          // Record 1 recordLen: 11 bytes follow (no envelope!)
+81                             // busInfo: bus 1, online (0x81)
+00 00 00 06                    // address: 6 (big-endian)
+00 10                          // devTypeIdx: 16
+43 9B 05 E0                    // sample: timestamp 0x439B + payload 0x05E0 (fixed size, no length prefix)
+00 0B                          // Record 2 recordLen: 11 bytes follow
+81                             // busInfo: bus 1, online (0x81)
+00 00 00 36                    // address: 54 (big-endian)
+00 0F                          // devTypeIdx: 15
+43 56 0B BD                    // sample: timestamp 0x4356 + payload 0x0BBD
+```
+
+Side-by-side for record 1:
+
+| Field | Legacy bytes | Current bytes |
+|-------|-------------|----------------|
+| envelope | — | `DB 03 07` (magic, topicIndex, envelopeSeqNum) |
+| recordLen | `00 0B` (11) | `00 0D` (13) |
+| busInfo | `81` | `81` |
+| address | `00 00 00 06` | `00 00 00 06` |
+| devTypeIdx | `00 10` | `00 10` |
+| deviceSeqNum | — | `2A` |
+| sample framing | — (fixed size from schema) | `04` (sampleLen) |
+| sampleData | `43 9B 05 E0` | `43 9B 05 E0` |
+
+Other behavioural differences of legacy firmware relevant to decoders:
+
+- **Direct-connected devices** all report bus `0`, address `0`, so multiple direct devices collide on the same bus/address pair; decoders must disambiguate using `devTypeIdx`. Current firmware assigns distinct addresses.
+- **`devman/typeinfo` URL form**: legacy firmware only supports `devman/typeinfo?bus=<busNum>&type=<devTypeIdx>`; current firmware also supports `devman/typeinfo?deviceid=<bus>_<addrHex>`.
+- Some legacy device type records declare a payload size (`resp.b`) that does not match the actual fixed sample stride; decoders should prefer a stride derived from the attribute schema (`resp.a` struct sizes) when the declared size does not divide the record's sample area evenly.
+
+#### Detecting the Format Generation
+
+A decoder that must support all generations can detect them structurally:
+
+1. Peek the first byte of the frame (after any transport prefix). If `(byte & 0xF0) == 0xD0` an envelope is present; otherwise assume the legacy format (no envelope). This is unambiguous in practice because the first byte of a legacy frame is the high byte of `recordLen`, which is far below `0xD0` for realistic record sizes.
+2. If an envelope is present, probe for a valid record at offset 3 (current, 3-byte envelope) and fall back to offset 2 (transitional, 2-byte envelope). A "valid record" has a plausible `recordLen` relative to the bytes remaining in the frame.
+3. Resolve the record body layout **per record**, not per frame: using the device type schema, check whether interpreting the body as `[sampleLen][sampleData]…` yields sample lengths that exactly tile the record; otherwise treat it as fixed-size legacy samples. This handles combinations such as an envelope with legacy record bodies (transitional firmware).
+
+The reference implementation of this detection is `DeviceManager.handleClientMsgBinary` in the [raftjs](https://github.com/robdobsn/raftjs) library (see `devdocs/devbin-protocol-versioning.md` in that repo).
 
 ### Comparison: DevJSON vs DevBIN
 
@@ -668,12 +765,12 @@ def decode_devbin(frame: bytes) -> dict:
 | **Readability** | Human-readable | Requires decoding |
 | **Parsing** | JSON parser + hex conversion | Direct binary parsing |
 | **Best For** | WiFi, WebSockets, debugging | BLE, serial, bandwidth-constrained |
-| **Frame header** | `_t` (integer) + `_v` (integer) top-level fields | 1-byte magic/version + 1-byte topic index |
+| **Frame header** | `_t` (integer) + `_v` (integer) top-level fields | 3-byte envelope: magic/version + topic index + envelope seq num |
 | **Bus Number** | Decimal string key | Bits [3:0] of `busInfo` byte |
 | **Device Address** | Lowercase hex string, no `0x` prefix | 32-bit big-endian integer |
 | **Online Status** | `_o` field (0 = offline, 1 = online, 2 = pending deletion) | Bit [7] (online) + Bit [6] (pending deletion) of `busInfo` byte |
 | **Device Type** | `_i` field | 16-bit big-endian `devTypeIdx` |
-| **Payload** | `x` field (hex string) + `t` field (ms timestamp) | Raw `pollData` bytes (includes timestamp) |
+| **Payload** | `x` field (hex string) + `t` field (ms timestamp) | Length-prefixed `[sampleLen][sampleData]` samples (sampleData includes timestamp) |
 
 ### Size Comparison Example
 
@@ -684,13 +781,14 @@ For the same two devices:
 {"_t":2,"_v":1,"1":{"6":{"x":"439b05e0","t":123400,"_o":1,"_i":16},"36":{"x":"43560bbd","t":123401,"_o":1,"_i":15}}}
 ```
 
-**DevBIN**: 28 bytes (raw binary)
+**DevBIN**: 33 bytes (raw binary)
 ```
-[219, 3, 0, 11, 129, 0, 0, 0, 6, 0, 16, 67, 155, 5, 224,
- 0, 11, 129, 0, 0, 0, 54, 0, 15, 67, 86, 11, 189]
+DB 03 07
+00 0D 81 00 00 00 06 00 10 2A 04 43 9B 05 E0
+00 0D 81 00 00 00 36 00 0F 07 04 43 56 0B BD
 ```
 
-The binary format is approximately **5× smaller** for this example, with even greater savings for larger messages.
+The binary format is approximately **4× smaller** for this example, with even greater savings for larger messages.
 
 ## Device State Lifecycle
 
