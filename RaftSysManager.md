@@ -18,6 +18,7 @@ When constructed normally (in RaftCoreApp for instance) the SysManager is config
 The API provided by this module includes:
 - `/reset`: Restarts the firmware.
 - `/v`: Retrieves system version information.
+- `/caps`: Lists device capabilities (the names of all registered REST API endpoints) so clients can feature-detect firmware support rather than probing. `caps/<name>` returns the method and description for one endpoint. See [Raft Core API](RaftCoreAPI).
 - `/sysmodinfo`: Retrieves information about a SysMod
 - `/friendlyname`: Gets or sets the system's friendly name.
 - `/serialno`: Gets or sets the system's serial number.

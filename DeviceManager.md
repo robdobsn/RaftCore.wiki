@@ -48,6 +48,33 @@ A `Devices` entry that omits the `class` field is treated as a **bus-tagging ent
 - **JSON command routing**: `receiveCmdJSON()` expects a JSON body with a `device` field and forwards the command to that device.
 - **Device events**: Device status/event callbacks are registered and forwarded to SysManager as `sysevent` messages.
 
+## Consuming device data in a SysMod
+
+A SysMod can subscribe to a device's decoded data directly (in addition to, or instead of, the published `devjson`/`devbin` topics) using `DeviceManager::registerForDeviceData()`. The callback fires whenever fresh data arrives for the target device, with the device type index (for decoding), the raw poll bytes, and any registered callback info:
+
+```cpp
+using RaftDeviceDataChangeCB = std::function<void(uint32_t deviceTypeIdx,
+                                                  std::vector<uint8_t> data,
+                                                  const void* pCallbackInfo)>;
+```
+
+The target device can be identified three ways:
+
+- **By device ID / address** — `RaftDeviceID`, or a device-id string such as `"I2CA_0x6a@0"` / `"1_6a"` (bus name or number, hex address, optional `@slot`).
+- **By device type index** — `DeviceTypeIndexType`.
+- **By device type name** — e.g. `"LSM6DS"`.
+
+Registration is **deferred**: it is safe to call during `setup()` before the device has been identified — the request is stored and wired up when a matching device comes online (see the bus element status handling). The `const char*` overload accepts *either* a device-id string or a device type name (it first tries to resolve the string as a `bus_addr` identifier, then falls back to a type-name lookup), so callers targeting a specific bus address and callers targeting a type both work.
+
+```cpp
+// e.g. from a SysMod setup(), register for the accelerometer at I2CA 0x15
+getSysManager()->getDeviceManager()->registerForDeviceData("I2CA_0x15@0",
+    [this](uint32_t devTypeIdx, std::vector<uint8_t> data, const void* /*cbInfo*/) {
+        // decode `data` using devTypeIdx and use the values
+    },
+    50 /* min ms between reports */);
+```
+
 ## Device Data Publishing
 
 DeviceManager automatically publishes device data through the StatePublisher system using two topics:
