@@ -60,15 +60,15 @@ Numeric values are percentages. String values support unit suffixes:
 | Suffix | Meaning |
 |---|---|
 | `pc`, `percent` | Percentage of max. |
-| `ups`, `unitsps` | Units per second. |
+| `ups`, `unitsps` | Units per second in the axis-native unit (mm for Cartesian, deg for SCARA/rotary, ...). |
 | `upm`, `unitspm` | Units per minute. |
-| `mmps` | Millimeters per second. |
-| `mmpm` | Millimeters per minute. |
 | `sps` | Steps per second. |
 
 Notes:
 - Empty string means 100 percent of configured max.
 - All speeds are capped by configured max.
+- Unrecognised suffixes are treated as a percentage — the arm will be conspicuously slow, which is deliberate: it forces the caller to look rather than silently misinterpreting units.
+- The `mmps`/`mmpm` suffixes were removed because they silently meant "deg/s" on geometries whose axis unit isn't mm (e.g. SCARA arms). Use `ups`/`unitsps` (geometry-neutral) or `sps` (raw stepper rate) instead.
 
 ### Endstops Field
 
@@ -128,7 +128,7 @@ Velocity mode:
   "cmd": "motion",
   "mode": "vel",
   "vel": [50.0, 0, 0],
-  "speed": "100mmps"
+  "speed": "100ups"
 }
 ```
 
@@ -157,7 +157,7 @@ Immediate execution:
 
 ## Stop Command (`cmd: stop`)
 
-Stops motion and optionally disables motors.
+Stops motion and optionally disables motors. Cancels the currently-executing block and **clears every remaining queued block** — the arm halts promptly rather than trickling out any queued moves.
 
 | Field | Type | Description |
 |---|---|---|
@@ -170,6 +170,10 @@ Stops motion and optionally disables motors.
   "disableMotors": true
 }
 ```
+
+> **Note:** Prior firmware only cancelled the executing block, so a `stop` issued mid-stream could leave the arm slowly stepping through queued blocks ("crawl after kill"). Callers no longer need to loop `stop`/`sleep` to drain the queue.
+>
+> **Post-stop homing gate:** if the arm was actually moving when `stop` arrived, the firmware also marks the position as uncertain and clears the per-axis homed flags. The next ramped move will be refused with `MOTION_HOMING_REQUIRED` until the caller re-homes (or calls `setOrigin` to explicitly re-assert a known position). A `stop` issued while the queue was already empty is a no-op and does NOT invalidate homing — safe for belt-and-braces "always send stop before home" patterns.
 
 ## Set Origin (`cmd: setOrigin`)
 

@@ -82,6 +82,8 @@ MotorControl supports up to 3 axes. Each axis entry has `name`, `params`, `drive
 | `maxAccUps2` | number | Max acceleration in units/sec^2. |
 | `maxDegPerSec` | number | Max degrees/sec for speed limits. |
 | `homingDegPerSec` | number | Homing speed in degrees/sec. |
+| `homeOffsetSteps` | number | Fixed step offset applied after the sensor midpoint is found. Overridden by any NVS calibration written via `motors?cmd=home&setHomeHere=1`. |
+| `seekOffClearSteps` | number | For `homing-seek-center`: after `SEEK_OFF` releases the endstop, continue this many extra steps in the same direction before starting `SEEK_EDGE_A`. Guards against inflated sensor-width readings when the axis starts near the release-side edge. `0` (default) disables. |
 | `minUnits` | number | Minimum unit bound for this axis. |
 | `maxUnits` | number | Maximum unit bound for this axis. |
 | `isPrimaryAxis` | bool/number | True if axis is part of primary motion distance. |
