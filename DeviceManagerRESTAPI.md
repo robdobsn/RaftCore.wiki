@@ -282,8 +282,11 @@ Configure polling parameters for a bus device at runtime. Supports setting the p
 | `numSamples` | int | No | Number of poll result samples the device buffers. Must be > 0. Changing this clears any previously buffered samples. |
 | `busHz` | int | No | I2C bus speed in Hz for this device's polls. Set to `0` to revert to the default bus speed. Common values: `100000` (100 kHz), `400000` (400 kHz). |
 | `busHzSlots` | string | No | Comma-separated list of slot numbers (0–63) to which `busHz` applies. Omit to keep the current slot mask. Set to empty or `0` to apply to all slots. Example: `4,5,6`. |
+| `sampleRateHz` | number | No | Requested device sample rate. Looked up in the device's `_conf.*` action `map` (see DeviceTypeRecordFormat). Applies **all three** together: writes the mapped `w` bytes to the device, and sets the poll interval and retained-sample count from that entry's `i` (microseconds) and `s`. An explicit `intervalUs` or `numSamples` in the same request overrides the mapped value. |
 
-At least one configuration parameter (`intervalUs`, `numSamples`, `busHz`, or `busHzSlots`) should be provided, though the endpoint can also be used to read current values without changing them.
+At least one configuration parameter (`intervalUs`, `numSamples`, `busHz`, `busHzSlots` or `sampleRateHz`) should be provided, though the endpoint can also be used to read current values without changing them.
+
+> **Prefer `sampleRateHz` over setting `intervalUs` yourself** for any device that declares a `_conf.rate` action. The device rate and the master's poll interval must move together: writing the device rate alone leaves the master polling at its old interval, and if the device then produces more samples per poll than one read can carry, the excess is silently dropped. That coupling is the reason such actions are named `_conf.*` rather than plain actions.
 
 ### Example Requests:
 
@@ -300,6 +303,11 @@ At least one configuration parameter (`intervalUs`, `numSamples`, `busHz`, or `b
 **Set both at once:**
 ```
 /devman/devconfig?bus=I2CA&addr=25&intervalUs=50000&numSamples=5
+```
+
+**Set a device sample rate (moves the poll interval with it):**
+```
+/devman/devconfig?deviceid=1_25&sampleRateHz=100
 ```
 
 **Set bus speed override for all slots:**

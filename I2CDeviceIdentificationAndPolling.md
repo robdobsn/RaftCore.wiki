@@ -230,6 +230,78 @@ If initialization fails:
 - Re-initialization attempted on next online transition
 - Logged for debugging
 
+## Extension Hooks
+
+Two hooks on `RaftBusDevicesIF` let application code take part in bus activity without
+driving the bus from another task. Both are optional and default to no-ops.
+
+### Custom device identification
+
+```cpp
+enum class RaftDeviceIdentVerdict { NotMine, Handled, Deferred };
+
+typedef RaftDeviceIdentVerdict (*RaftNewDeviceIdentFn)(
+        BusElemAddrType address, DeviceStatus& deviceStatus, void* pCtx);
+
+virtual void registerNewDeviceIdentHandler(RaftNewDeviceIdentFn fn, void* pCtx);
+```
+
+Called when a new device is detected, **before** the default address-based identification.
+Use it for devices whose address does not indicate their type — the handler probes the device
+instead.
+
+| Verdict | Meaning |
+|---------|---------|
+| `NotMine` | Not this handler's device. Default address-based identification proceeds unchanged |
+| `Handled` | Identified. The handler sets `deviceStatus.deviceTypeIndex`; the bus fills in the rest and the existing polling/decode pipeline is reused. Default identification is skipped |
+| `Deferred` | Not yet identifiable (e.g. mid-arbitration). Leave the device unidentified and unpolled; retry on a later scan |
+
+The handler runs in the scanner's context with the device's slot already selected, so it must
+**not** acquire a bus lease.
+
+> **Registration order is load-bearing.** Scanning is already running by the time `setup()`
+> executes, so anything the handler depends on must exist before the handler is registered.
+> Registering first and constructing dependencies afterwards leaves a window in which the
+> handler runs with them null — and a handler that returns `Handled` in that window leaves the
+> device permanently identified against the wrong state.
+
+### Running work on the bus task
+
+```cpp
+typedef bool (*RaftBusTaskServiceFn)(void* pCtx);
+
+virtual void registerBusTaskServiceHandler(RaftBusTaskServiceFn fn, void* pCtx);
+```
+
+Called once per bus-worker iteration, so application work that must drive the bus runs on the
+task that owns it. The alternative — driving the bus from another task — is unsafe: the bus has
+no lock, only a pause flag with no notion of an owner, so two such callers corrupt each other.
+
+The handler **must return promptly** (a few ms). It shares the loop with polling, so long work
+must be a state machine that yields, exactly as scanning is.
+
+**Returning `true` means "I am mid-operation":** the worker then skips **device polling** for
+that iteration, so a timed sequence of transactions does not queue behind polling traffic. Use
+it only for work whose timing matters, and make sure it becomes false again — existing devices
+are not polled while it is true.
+
+> **Scanning is deliberately not suspended by this, and must not be.** Multiplexer recovery is
+> driven by the scanner: `BusMultiplexers::taskService()` is empty, and it is `elemStateChange()`
+> from a scan that re-detects and re-initialises a mux wedged by a device reset. A handler that
+> resets devices depends on that recovery running.
+
+### Stuck-bus helpers
+
+```cpp
+virtual bool isBusStuck() const;    // default false
+virtual bool clearBusStuck();       // clock the bus until a device releases
+```
+
+A stuck bus is not the same as a busy or faulty device. Every address appears to ACK — an ACK
+*is* the line pulled low — and every read returns zeros, so transaction results alone cannot
+tell a wedged bus from a device answering with garbage. A caller that sees "everything ACKs,
+every read is bad" should ask `isBusStuck()` rather than infer.
+
 ## Device Polling
 
 Polling retrieves data from identified, initialized devices at regular intervals.

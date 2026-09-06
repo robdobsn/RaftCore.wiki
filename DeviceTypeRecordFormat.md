@@ -82,10 +82,84 @@ The `pollInfo` object (or compact string) describes how and when to read data fr
 | Field | Type | Description |
 |-------|------|-------------|
 | `c` | string | Poll command string — see [Poll Command Format](#poll-command-format) |
-| `i` | number | Poll interval in milliseconds (or microseconds — see note) |
-| `s` | number | Number of poll-result samples to buffer before publishing |
-| `busHz` | number | Override I2C bus speed (Hz) for this device's polls. 0 or absent = default |
-| `busHzSlots` | number[] | Restrict `busHz` override to specific multiplexer slot numbers (0–63). Absent or empty = all slots |
+| `i` | number | Poll interval in **milliseconds** — see [Poll Interval Units](#poll-interval-units) |
+| `s` | number | Number of poll results to retain in the device's buffer. Each poll result may itself decode to several samples |
+| `crc` | object | Poll-response integrity checking — see [Poll Response Integrity](#poll-response-integrity) |
+| `busHz` | number | Override I2C bus speed (Hz) for this device's polls. 0 or absent = default. Compact alias: `h` |
+| `busHzSlots` | number[] | Restrict `busHz` override to specific multiplexer slot numbers (0–63). Absent or empty = all slots. Compact alias: `hSlots` |
+
+### Poll Interval Units
+
+`pollInfo.i` is in **milliseconds**. This is the only interval in the record format expressed in milliseconds.
+
+RaftCore parses it in exactly one place, `DeviceTypeRecords::getPollInfo()`, which scales it to the microseconds used everywhere else at runtime:
+
+```cpp
+// RaftCore/components/core/DeviceTypes/DeviceTypeRecords.cpp
+pollingInfo.numPollResultsToStore = pollInfo.getLong("s", 0);
+pollingInfo.pollIntervalUs        = pollInfo.getLong("i", 0) * 1000;
+```
+
+> **`i` means different things in two places.** The `i` inside an [Action Map](#action-maps) entry is in **microseconds**, because it is applied straight to `setDevicePollIntervalUs()` with no scaling. The two are not interchangeable.
+>
+> | Location | Units | Applied by |
+> |----------|-------|------------|
+> | `pollInfo.i` | **milliseconds** | `DeviceTypeRecords::getPollInfo()`, scaled `× 1000` |
+> | `actions[].map.<value>.i` | **microseconds** | `DeviceManager` `devconfig` handler, verbatim |
+>
+> A device declaring both must express the same interval in each unit. `RoboticalVCP` defaults to 100 SPS with `"pollInfo": { "i": 125 }` and `"map": { "100": { "i": 125000 } }` — both are 125 ms.
+
+`s` has the same meaning in both locations (it sets `numPollResultsToStore` either way), so `i` is the only key whose units depend on where it appears.
+
+### Poll Response Integrity
+
+A device whose responses carry a CRC trailer declares it with a `crc` object inside `pollInfo`.
+Absent — or with an unrecognised `t` — polling behaves exactly as it did before.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `t` | string | — | Checksum type. Only `"crc16ccitt"` is recognised (CRC-16/CCITT-FALSE: poly `0x1021`, init `0xFFFF`, MSB-first, no reflection, no final XOR) |
+| `trailer` | number | 3 | Bytes appended after the declared response length, as `[seq][crcHi][crcLo]` |
+| `reread` | string | — | Hex bytes to write to request a re-send of the previous response. **Without this, `retries` is forced to 0** — there is nothing to retry with, so a bad response is detected and dropped |
+| `retries` | number | 1 | Re-read attempts before dropping the response |
+| `recover` | string | — | Hex bytes written after `recoverAfter` consecutive dropped responses, to nudge a device that has stopped producing valid data |
+| `recoverAfter` | number | 0 | Consecutive drops before `recover` is sent. 0 disables. Forced to 0 if `recover` is absent |
+
+```json
+"pollInfo": {
+    "c": "0x21=r135",
+    "i": 125,
+    "s": 8,
+    "crc": {
+        "t": "crc16ccitt",
+        "trailer": 3,
+        "reread": "0x22",
+        "retries": 1,
+        "recover": "0x6004ff9c",
+        "recoverAfter": 40
+    }
+}
+```
+
+**The CRC covers the declared response length plus the sequence byte**, so the master reads
+`declaredLen + trailer` bytes. The slave zero-pads to the declared length, so that length does
+not depend on how many bytes the master chooses to clock.
+
+> **The read length grows; `resp.b` does not.** The trailer is stripped once validated, so the
+> stored poll result stays the size it was before the CRC was added. In the example above the
+> read is `r135` while `devInfoJson.resp.b` remains `132` — `135 = 132 + 3`. Getting this
+> backwards produces a decode that is off by three bytes on every sample.
+
+> **The init value must be `0xFFFF`.** With init `0x0000` an all-zero response computes to CRC
+> `0x0000` and passes — so a silent slave, or a bus held low, would read as valid data. Zero
+> padding is a normal part of every response here.
+
+The `recover` backstop exists for a specific failure: an RSAO that resets stays in its
+bootloader indefinitely, because the master only sends `START_APP` during detection. The
+bootloader answers polls from shared code but knows no application opcodes and emits no
+trailer, so every poll fails CRC forever. Writing `START_APP` recovers it. The mechanism is
+device-agnostic — the record supplies the bytes.
+
 
 ### Poll Command Format
 
@@ -423,7 +497,7 @@ The entire hex string is sent via the `cmdraw` REST API as an I2C write to the d
 When `map` is present, the action has discrete selectable values. Each key is a display value and each value is either:
 
 - A **hex string** — bytes to write directly  
-- An **object** with `w` (hex string), and optionally `i` (polling interval µs) and `s` (number of samples)
+- An **object** with `w` (hex string), and optionally `i` (polling interval in **microseconds** — note this differs from `pollInfo.i`, which is milliseconds; see [Poll Interval Units](#poll-interval-units)), `s` (number of poll results to retain) and `h` (bus speed Hz override)
 
 #### Example: LSM6DS Sample Rate Configuration
 
