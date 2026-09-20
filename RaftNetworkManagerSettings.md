@@ -7,6 +7,7 @@
 | `enableWifiAPMode`  | Enables or disables WiFi in AP (Access Point) mode.  | boolean  | `false`  | `true`  |
 | `defaultHostname`  | The default hostname for the system.  | string  | `""`  | `"myDevice"`  |
 | `wifiSTAScanThreshold`  | The WiFi STA scan threshold based on authentication mode.  | wifi_auth_mode_t  | `WIFI_AUTH_WPA2_PSK`  | `WIFI_AUTH_OPEN`  |
+| `wifiSTAConnectBySignal`  | WiFi STA access point selection. When `true` all channels are scanned and the strongest access point with the configured SSID is joined. When `false` ESP-IDF's fast scan is used, which joins the first matching access point found (possibly a weak one on a network with multiple access points) but connects a little faster. (RaftCore versions after 1.54.1)  | boolean  | `true`  | `false`  |
 | `wifiAPAuthMode`  | The WiFi AP authentication mode.  | wifi_auth_mode_t  | `WIFI_AUTH_WPA2_PSK`  | `WIFI_AUTH_WPA3_PSK`  |
 | `wifiAPMaxConn`  | The maximum number of connections allowed on the WiFi AP.  | uint32_t  | `4`  | `10`  |
 | `wifiAPChannel`  | The WiFi AP channel number.  | uint32_t  | `1`  | `6`  |
