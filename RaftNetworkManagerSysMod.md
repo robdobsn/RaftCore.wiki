@@ -98,8 +98,9 @@ The API for NetworkManager is included in the [Raft API List](RaftFullAPIList)
 - **URL Parameters**: 
   - `pause` to pause WiFi.
   - `resume` to resume WiFi.
+  - any other value (e.g. `status`) reports whether WiFi is paused without changing it.
 - **Example**: `/wifipause/pause`
-- **Response**: JSON with the WiFi pause status.
+- **Response**: JSON with the WiFi pause status, e.g. `{"req":"wifipause/status","isPaused":1,"rslt":"ok"}`.
 
 ### `/wifiscan` (WiFi Scan)
 
@@ -203,7 +204,7 @@ Earlier firmware supports the same two operations but with a simpler response:
 Two practical points apply to any client:
 
 - **The link may be unresponsive during the scan.** If the client is connected over WiFi (HTTP or WebSocket) the device generally cannot send or receive while its radio is scanning, so responses (including the response to `wifiscan/start`) may be delayed until the scan ends several seconds later and no `scanning` status will be seen. A client should therefore allow a long response timeout and should not automatically re-send `wifiscan/start` when a response is slow. Repeated `start` requests queued during the scan are all delivered at the moment it completes: current firmware ignores a `start` within 1 second of a scan completing, but firmware without this protection (including older firmware) starts another scan. Over BLE or serial the link remains responsive and the `scanning` state can be observed.
-- **A scan cannot be started while WiFi is paused** (see `wifipause` - some systems pause WiFi while a BLE client is connected). `wifiscan/start` fails with an ESP-IDF error such as `ESP_ERR_WIFI_NOT_INIT`; resume WiFi first.
+- **A scan cannot be started while WiFi is paused** (see `wifipause` - some systems pause WiFi while a BLE client is connected). `wifiscan/start` fails with an ESP-IDF error such as `ESP_ERR_WIFI_NOT_INIT`. Check with `wifipause/status`, resume WiFi for the scan and pause it again afterwards (the raftjs `wifiScan()` option `resumeWifiIfPaused` does this).
 
 A client can support both current and older firmware using the presence of the `scan` object to distinguish them (the [raftjs](https://github.com/robdobsn/raftjs) `RaftSystemUtils.wifiScan()` method implements this procedure, with an optional progress callback):
 
