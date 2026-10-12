@@ -1,6 +1,6 @@
 # SerialConsole SysMod
 
-> Built-in SysMod that exposes the REST API over a UART. Lets a developer type API requests directly into the serial console and receive JSON responses, while simultaneously carrying a binary protocol channel (RICSerial / RICJSON) for tool-driven access.
+> Built-in SysMod that exposes the REST API over the console port - a UART, or the USB-Serial-JTAG port when that is the console (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG`). Lets a developer type API requests directly into the serial console and receive JSON responses, while simultaneously carrying a binary protocol channel (RICSerial / RICJSON) for tool-driven access.
 >
 > Source: [`RaftSysMods/components/SerialConsole/`](https://github.com/robdobsn/RaftSysMods/tree/main/components/SerialConsole)
 
@@ -41,12 +41,28 @@
 |---|---|---|
 | `console` | GET | Console control (e.g. show registered endpoints) |
 
+## JSON commands (`receiveCmdJSON`)
+
+Sent from another SysMod with `getSysManager()->sendCmdJSON("SerialConsole", ...)`:
+
+| Command | Effect |
+|---|---|
+| `{"cmd":"releasePort"}` | Stop reading from and writing to the port (console input, replies, and the binary channel - `sendMsg` returns false) until reclaimed. The driver stays installed. |
+| `{"cmd":"reclaimPort"}` | Resume normal operation. |
+| `{"cmd":"set","baudRate":n,"txBuf":n,"rxBuf":n}` | UART consoles only: change baud rate or driver buffer sizes. |
+
+### Releasing the port
+
+`releasePort` is for an owner that needs the console's port as a clean byte pipe for a while - the [RaftROS serial link](RaftROSSerialLink) uses it on USB-Serial-JTAG. It only stops SerialConsole itself; other console output (Raft and ESP-IDF logging, `printf`, ROM printf) is silenced by [RaftConsolePort](ConsolePortSharing), which the owner claims at the same time.
+
 ## Notes
 
 - This is the recommended way to test Raft REST endpoints during bring-up — no network required.
-- Logging output (`LOG_I` etc.) shares the same UART; the binary protocol uses MSB-set bytes so it does not collide with log text.
+- Logging output (`LOG_I` etc.) shares the same port; the binary protocol uses MSB-set bytes so it does not collide with log text.
+- On a USB-Serial-JTAG console SerialConsole installs the USB-Serial-JTAG driver (with `rxBuf` / `txBuf` as its ring sizes) and an ESP-IDF log hook that writes to it.
 
 ## Related
 
 - [Communications Stack Overview](CommunicationsStackOverview)
 - [Comms Channels](CommsChannels)
+- [Console Port Sharing](ConsolePortSharing)

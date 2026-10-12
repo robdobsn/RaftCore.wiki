@@ -243,7 +243,11 @@ output_value = raw_value / divisor                 // if "d" present
 output_value += add_offset                         // if "a" present
 ```
 
-When a **custom decode** (`c`) is present, the attribute array `a` defines the *output* schema (names, types, units) but the decoding logic comes from the pseudocode in `c.c`.
+When a **custom decode** (`c`) is present, the attribute array `a` defines the *output* schema (names, types, units) but the decoding logic comes from the pseudocode in `c.c`. The pseudocode stores *raw* values; `d` and `a` are applied afterwards by whoever reads the field (raftjs, RaftROS, `DeviceManager::getBusDeviceNamedValue`), so custom code must not scale values itself.
+
+### Field table (`pollFieldDescs`)
+
+The generated `AttrFieldDesc` table gives each field's name, offset, type and the `divisor`/`addend` **still to be applied** to the value in the decoded struct: `1`/`0` for a standard decode (already applied while decoding), the attribute's `d`/`a` for a custom decode. C++ readers always apply the table's divisor and addend and get physical units either way.
 
 ---
 
@@ -408,7 +412,7 @@ The pseudocode is a simplified C-like language:
 |-----------|---------|
 | `buf[i]` | Access byte `i` of the raw poll-response buffer |
 | `out.fieldName` | Assign to an output attribute (name must match an entry in `a`) |
-| `next;` | Emit the current output record and advance to the next sample |
+| `next;` | Emit the current output record and advance to the next sample. A program with no `next;` gets one appended, so a single-sample decode needs none |
 | `int x = ...;` | Declare a local integer |
 | `while(cond){...}` | Loop |
 | `if(cond){...}` | Conditional |

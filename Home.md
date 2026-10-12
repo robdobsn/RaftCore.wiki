@@ -102,19 +102,26 @@ Devices and buses:
   - [Configuration](RaftMotorControlConfiguration)
   - [Commands](RaftMotorControlCommands)
 
-## 7. Helper Classes and Utilities
+## 7. ROS 2 (RaftROS)
+
+- [RaftROS](RaftROS) — a Raft application as a native ROS 2 node: auto-published device topics, services, parameters, `/api/ros`
+- [RaftROS Serial Link](RaftROSSerialLink) — the Zenoh session over the USB cable, switched on and off at run time
+- [Console Port Sharing](ConsolePortSharing) — `RaftConsolePort`, how a binary link takes the console's port
+
+## 8. Helper Classes and Utilities
 
 - [Helper Classes Index](RaftHelperClasses) — RingBuffer, ThreadSafeQueue, ExpressionEval, NumericalFilters, DebounceButton, MiniHDLC, NamedValueProvider, SupervisorStats, ConfigPinMap, StatusIndicator, DNSResolver, ArPreferences, libb64
 - [LEDPixels](RaftCoreLEDPixels) ([JSON config](LEDPixelsJSONConfig))
+- [Console Port Sharing](ConsolePortSharing) — `RaftConsolePort`
 
-## 8. Reference
+## 9. Reference
 
 - [Built-in REST endpoint list](RaftCoreAPI)
 - [SysMod settings index](RaftSysModSettings)
 - [Full API list](RaftFullAPIList)
 - [SysManager settings](RaftSysManagerSettings)
 
-## 9. Operations and Tooling
+## 10. Operations and Tooling
 
 - [Remote Logging](RaftRemoteLogging) — `raft debug` and the `RaftRemote` log destination
 - [Raft CLI](RaftCLI) — flash, monitor, OTA, debug
@@ -131,5 +138,6 @@ The Raft framework is split across several repositories:
 | [RaftSysMods](https://github.com/robdobsn/RaftSysMods) | Built-in SysMods: BLE, Network, MQTT, FileManager, LogManager, OTA, comms channels |
 | [RaftI2C](https://github.com/robdobsn/RaftI2C) | I2C bus driver, device scanning, identification, polling |
 | [RaftWebServer](https://github.com/robdobsn/RaftWebServer) | HTTP / WebSocket / SSE web server with REST, static-file and upload handlers |
+| [RaftROS](https://github.com/robdobsn/RaftROS) | ROS 2 node SysMod (Zenoh, RTPS), device auto-publishing, services, parameters |
 
 Each repo also has a `devdocs/` folder with internal design notes that may be promoted into this wiki over time.

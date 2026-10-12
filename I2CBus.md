@@ -116,17 +116,35 @@ IO expanders connected to the I2C bus (used for bus power switching) are configu
 
 ### Bus Power Controller Parameters (`pwr`)
 
-An optional power controller allows Raft to power-cycle individual multiplexer slots for stuck-bus recovery. It is only instantiated if the `pwr` key is present as a JSON object:
+An optional power controller switches the power to the bus and/or individual multiplexer slots: it holds them off briefly at boot so devices start from a clean reset, powers them, and can power-cycle a slot later (stuck-bus recovery). It is only instantiated if the `pwr` key is present as a JSON object.
 
 ```json
-{
-    "pwr": {
-        ...
-    }
+"pwr": {
+    "voltageLevels": ["off", "3V3"],
+    "slotGroups": [
+        {
+            "name": "STEMMA QT",
+            "startSlotNum": 0,
+            "numSlots": 1,
+            "defaultLevelIdx": 1,
+            "levelsExclOff": [ { "vPins": [21], "on": [1] } ]
+        }
+    ]
 }
 ```
 
-When present, the power controller setup is delegated to `BusPowerController`. Refer to the power controller documentation for specific fields.
+| Key | Meaning |
+|---|---|
+| `voltageLevels` | Names of the power levels; the first is always "off" |
+| `slotGroups[]` | Groups of consecutive slots switched the same way |
+| `name` | Group name (diagnostics) |
+| `startSlotNum` / `numSlots` | The slots in the group. **Slot 0 is the bus itself**: with no multiplexer it is the only slot, so a board whose connector power is switched uses `startSlotNum: 0, numSlots: 1` |
+| `defaultLevelIdx` | Index into `voltageLevels` applied after boot (`1` = the first level above off) |
+| `levelsExclOff[]` | One entry per level above off: `vPins` (one pin per slot, `-1` for none) and `on` (the pin level that selects that level, per slot) |
+
+A `vPins` entry is a pin on an [I/O expander](#io-expander-parameters-ioexps) when one owns it. Otherwise it is handed to `RaftBusSystem::virtualPinsSet`, which offers it to the other buses and then drives it as a plain GPIO - so a connector switched by a GPIO (an LDO enable, or Adafruit's `TFT_I2C_POWER` on GPIO 21) is configuration, with no board code. *(The GPIO fallback is a 2026-10 RaftI2C change; with earlier RaftI2C a plain GPIO logs `FAILED to set pins` and stays unchanged.)*
+
+Sequence at boot: off for 100 ms, a 500 ms power-cycle off period, on, then 100 ms to stabilise before the slot counts as powered (~0.7 s). Devices on a powered slot appear on the next scan after that.
 
 ## Complete Configuration Example
 

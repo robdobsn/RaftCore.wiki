@@ -22,6 +22,7 @@ For high-level subsystems (file system, network, comms, devices) see the dedicat
 | `StatusIndicator` | LED status patterns (steady, blink, breathe, fault codes). |
 | `ConfigPinMap` | Resolve pin names like `"GPIO5"` or `"D7"` from JSON config to numeric pins. |
 | `MiniHDLC` | HDLC byte-stuffing framer with CRC; used by `ProtocolRICSerial` and `ESPOTAUpdate`. |
+| `RaftConsolePort` | Take the console's port for a binary protocol and silence every other console writer; give it back later. See [Console Port Sharing](ConsolePortSharing). |
 
 ## Data and parsing
 
