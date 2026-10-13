@@ -210,7 +210,8 @@ Open `RaftCore/devtypes/DeviceTypeRecords.json` and add the record inside the to
 
 Tips:
 - **`scanPriority: "high"`** puts the address into the fast-scan list — appropriate for hot-pluggable user devices. Omit it for rarely-changing system devices to keep the high-priority list short. See [I2C Device Scanning](I2CDeviceScanning).
-- The top-level key (`"HDC1080"`) **must equal** the `deviceType` field. The build script enforces this.
+- The top-level key (`"HDC1080"`) **must equal** the `deviceType` field. The build script does **not** check this: the generated struct is named from the key and the runtime type name comes from `deviceType`, so a mismatch produces confusing names.
+- If another record already claims your address, records are tried in file order and the **first match wins** — make sure a record with weaker detection does not come before yours.
 
 ---
 
@@ -218,9 +219,9 @@ Tips:
 
 `DeviceTypeRecords.json` is consumed by [`scripts/ProcessDevTypeJsonToC.py`](https://github.com/robdobsn/RaftCore/blob/main/scripts/ProcessDevTypeJsonToC.py) at build time, which produces:
 
-- A C struct `<TYPE>_struct_t` (used internally by `RaftBusDevice`),
+- A C struct `poll_<TYPE>` holding one decoded sample,
 - A `decode()` lambda (or a transpiled custom-pseudocode function),
-- The `const` device type record that the device-identification machinery walks.
+- The device type record that the device-identification machinery walks.
 
 Build and flash as normal:
 
@@ -229,7 +230,7 @@ raft build && raft flash && raft monitor
 ```
 
 Watch for:
-- **Build failure with `byte count mismatch`** — your `resp.b` doesn't match what the poll command reads. Recount.
+- **Build failure with `Poll data size mismatch for <TYPE> JSON <b> Calculated <n>`** — your `resp.b` doesn't match what the poll command reads. Recount.
 - **Build failure citing JSON syntax** — usually a stray comma or missing quote.
 
 ---
@@ -238,10 +239,11 @@ Watch for:
 
 With the firmware running and the sensor wired to one of the I²C buses configured in your SysType:
 
-1. **Logs** — at boot, after scanning, you should see `DevIdent` log it as `HDC1080@0x40`.
+1. **Logs** — at boot, after scanning, the identification log (RaftI2C `DEBUG_DEVICE_IDENT_MGR`, on by default) shows `identifyDevice new device HDC1080 at address 40`.
 2. **REST API**:
-   - `GET /api/devman/typeinfo?bus=I2CA&type=HDC1080` returns the record you just added (sanity check that JSON parsed).
-   - `GET /api/devman/devicedata?bus=I2CA` returns the most recent decoded sample, e.g. `{"_t":1234567,"temperature":22.81,"humidity":48.3}`.
+   - `GET /api/devman/typeinfo?type=HDC1080` returns the device info you just added (sanity check that JSON parsed).
+   - `GET /api/devman/listdevs` lists the device (e.g. `{"deviceid":"1_40","dtIdx":...}`), and `GET /api/devman/typeinfo?deviceid=1_40` confirms it was identified as `HDC1080`.
+   - Decoded samples are published on the `devjson` / `devbin` topics — see [Device Data Publishing](DeviceDataPublishing).
 3. **WebUI / BLE client** — the device appears in the device list with class tags `TEMP` and `RH`, and (if the WebUI knows those classes) draws a temperature gauge and a humidity bar.
 
 See [Device Manager REST API](DeviceManagerRESTAPI) for the full endpoint set.
@@ -279,8 +281,8 @@ DeviceTypeRecordDynamic devTypeRec(
     "MY_SENSOR",                 // type name
     "0x48,0x49",                 // addresses
     "0x00=0x1234",               // detectionValues
-    "0x01=0x80",                 // initValues
-    "c=01=r6&i=100&s=10",        // pollInfo (compact form)
+    "0x0180",                    // initValues: write 0x80 to register 0x01
+    R"({"c":"0x01=r6","i":100,"s":10})", // pollInfo: JSON object, i in milliseconds
     6,                           // pollDataSizeBytes
     R"({"name":"MySensor","desc":"...","clas":["TEMP"]})",
     myDecodeFunction);
@@ -289,7 +291,7 @@ uint16_t typeIdx = 0;
 deviceTypeRecords.addExtendedDeviceTypeRecord(devTypeRec, typeIdx);
 ```
 
-Up to 64 such *extended* records are supported. They are added to the high-priority scan list so newly-plugged devices are picked up promptly. See [Adding Extended Device Types](I2CDeviceIdentificationAndPolling#adding-extended-device-types).
+Up to 20 such *extended* records are supported in total (`MAX_EXTENDED_DEV_TYPE_RECORDS`, shared with anything else that registers them). Their addresses are added to the high-priority scan list if they are registered before the bus scanner starts, and they are tried before compiled records at the same address. See [Adding Extended Device Types](I2CDeviceIdentificationAndPolling#adding-extended-device-types).
 
 For devices that need genuinely bespoke behaviour (custom REST endpoints, non-I²C interfacing, software-only "virtual" devices), implement a full `RaftDevice` subclass and register it with the device factory — see [Device Factory and Classes](DeviceFactoryAndClasses) for the pattern.
 
@@ -304,7 +306,8 @@ For devices that need genuinely bespoke behaviour (custom REST endpoints, non-I�
 | Polling returns `0xFFFF`s | The device hasn't been triggered — check that `initValues` issues the first trigger, and that your poll `c` re-triggers each time. |
 | Values look like reasonable numbers but are off by a factor | Wrong divisor `d`, or wrong endianness in `t` (`>H` vs `<H`). |
 | Values are signed when they should be unsigned (or vice versa) | Use `>h`/`<h` for signed, `>H`/`<H` for unsigned. For "12-bit signed in a 16-bit container" use `m` + `sb` + `ss` — see the `MCP9808` example. |
-| Build fails with `expected b=N got M` | Your `resp.b` and the byte count of the poll-command reads disagree. Sum the `rN` reads and update `b`. |
+| Build fails with `Poll data size mismatch ... JSON N Calculated M` | Your `resp.b` and the byte count of the poll-command reads disagree. Sum the `rN` reads and update `b`. |
+| Never detected, and the log shows `invalid detection value` | A detection check value is missing its `0x`/`0b` prefix (e.g. `0xFF=1050` instead of `0xFF=0x1050`). |
 | Device shows up but is decoded as a different type | Two device types claim the same address with overlapping detection. Tighten one or both `detectionValues`. |
 
 ---

@@ -23,7 +23,9 @@ Each key inside the top-level `"devTypes"` object is a device type name. Its val
 | `detectionValues` | string | yes | Detection (identification) sequence — see [Detection Values](#detection-values) |
 | `initValues` | string | yes | Initialisation write sequence — see [Init Values](#init-values) |
 | `pollInfo` | object | yes | Polling configuration — see [Poll Info](#poll-info) |
-| `scanPriority` | string | no | `"high"` places the device in the fast-scan list. Omit for normal priority |
+| `scanPriority` | string or number | no | `"high"`, `"medium"` or `"low"` (or `1`, `2`, `3`). `"high"` puts the **first** address in the fast-scan list and any other addresses in the medium list. Omit for normal (lowest) priority |
+| `excludeFromAddrMap` | bool | no | `true` keeps the record out of the address → type map and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
+| `deviceTypeId` | string | no | Informational. Not used by the build or by RaftCore at runtime (Robotical RSAO records record their WHOAMI id here) |
 | `_notes` | string | no | Human-readable notes (ignored by the build system) |
 | `devInfoJson` | object | yes | Device information and binary format description — see [devInfoJson](#devinfojson) |
 
@@ -54,8 +56,13 @@ Key formats:
 | `regAddr=expectedValue` | Write register address, read and compare | `0x0f=0x69,0x6a,0x6c` |
 | `regAddr=0bBITMASK` | Binary mask (`X` = don't care) | `0x0c=0b100001100000XXXX` |
 | multiple `&`-separated | All must match | `0x010F=0xEB&0x0110=0xAA` |
+| `regAddr=pNNN` | Write, then pause NNN ms (nothing read or checked) | `0x00FF=p25` |
 | `=pNNN` | Pause NNN ms (between steps) | `=p250` |
 | empty string `""` | No detection — accept any device that responds at this address | |
+
+The expected value must start with `0x` (hex) or `0b` (binary). A value without a prefix, such as `0x86=A005`, is rejected and the record never matches; earlier firmware silently treated it as "match any device".
+
+Records at the same address are tried in order (runtime-added records first, then the order of the JSON files) and **the first match wins**, so a record with empty or weak detection must come after more specific records that share its address.
 
 ---
 
@@ -66,18 +73,20 @@ The `initValues` string is a `&`-separated list of I2C write (and optional read/
 | Pattern | Meaning | Example |
 |---------|---------|---------|
 | `regDataHex=` | Write hex bytes (register + data) | `0x1048` writes 0x48 to register 0x10 |
-| `regDataHex=rN` | Write, then read N bytes | `0x00=r1` clears interrupt by reading |
+| `regDataHex=rN` | Write, then read N bytes (the data read is discarded) | `0x00=r1` clears interrupt by reading |
+| `regDataHex=pNNN` | Write, then pause NNN milliseconds | `0x1080=p100` |
 | `=pNNN` | Pause NNN milliseconds | `=p250` |
 | `;` or `&` separator | Separates operations | `0x2d0c=;0x310a=` |
-| `regAddr=0bBINARY` | Write binary value | `0x01=0b00010000` |
 
-Operations are executed in order. Pauses are implemented as bar-access times — the bus is not accessed for the specified duration.
+Each operation is split at its **first** `=`: the bytes to write go before it, and only a read (`rN`) and/or pause (`pNNN`) may follow it. Data written after the `=` is not sent — `0x10=0x60` writes only `0x10`. A pause must be written `=pNNN`; a bare `pNNN` (no `=`) is sent as data bytes.
+
+Operations are executed in order. During a pause the bus task waits for the specified duration, so the bus is not accessed. The results of init operations are not checked.
 
 ---
 
 ## Poll Info
 
-The `pollInfo` object (or compact string) describes how and when to read data from the device.
+The `pollInfo` object describes how and when to read data from the device. It must be a JSON object — a compact `"c=...&i=..."` string is not supported (the device would never be polled).
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -264,7 +273,7 @@ Each element in the `resp.a` array describes one decoded value from the poll res
 | **Range** | `r` | number[] | no | Expected value range `[min, max]`. Used for display scaling and validation |
 | **XOR mask** | `x` | string/number | no | Hex XOR bit mask applied before any other operation. E.g. `"0x04"` inverts a specific bit |
 | **AND mask** | `m` | string/number | no | Hex AND bit mask to extract bits from the raw value. For signed types, sign-extension is applied using the mask's MSB. E.g. `"0x1fff"` extracts 13 bits |
-| **Bit shift** | `s` | number | no | Right-shift the value by this many bits (positive = right, negative = left). Applied after masking. E.g. `2` shifts right by 2 |
+| **Bit shift** | `s` | number | no | Right-shift the value by this many bits (positive = right, negative = left). Applied after masking, as a logical shift of the value taken as 32-bit unsigned (as raftjs does). E.g. `2` shifts right by 2. Note: C++ decoders generated by RaftCore before 2026-10-13 shifted in the opposite direction |
 | **Sign bit** | `sb` | number | no | Position (0-based) of the sign bit for manual sign handling. Used when the raw type is unsigned but the value is logically signed |
 | **Sign subtract** | `ss` | number | no | Value to subtract the raw value from when the sign bit is set: `result = ss - raw`. If absent, standard two's complement from `sb` is used |
 | **Divisor** | `d` | number | no | Divide the (masked, shifted) value by this to get physical units. E.g. `8192` for ±4g accel at 16-bit. A negative divisor negates the value |
@@ -624,7 +633,7 @@ This sends a single byte `0x78` to the device (e.g. "all LEDs off" command).
 1. **Validation**: The `b` field is cross-checked against the byte count implied by the `pollInfo.c` command string  
 2. **Struct generation**: A C struct is generated for each device type from the `resp.a` attributes  
 3. **Decode function generation**: Either standard attribute extraction or custom pseudocode is transpiled to C++ lambda functions. For custom decode, sign extension is automatically inserted for attributes with signed types (see [Automatic Sign Extension](#automatic-sign-extension-in-custom-decode)).  
-4. **Constant data**: Device type records are emitted as `const` arrays in a generated `.h` file  
+4. **Generated data**: Device type records are emitted into generated `.h` files — a static record array plus `const` strings, field tables and scan-priority lists  
 
 The generated decode function signature:
 

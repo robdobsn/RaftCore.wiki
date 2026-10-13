@@ -176,7 +176,8 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 | `bus` | string | One of `deviceid` or `bus`+`addr` | Bus name (e.g., `I2CA`) or bus number. |
 | `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `6a` for I2C address 0x6A). |
 | `hexWr` | string | No | Hex-encoded bytes to write to the device. |
-| `numToRd` | int | No | Number of bytes to read back from the device. |
+| `numToRd` | int | No | Number of bytes to read back from the device. When non-zero the request waits for the read and returns it as `rdData`. |
+| `timeoutMs` | int | No | How long to wait for the read to complete (default and maximum 20 ms). |
 | `msgKey` | string | No | Optional key for response correlation. |
 
 ### Example Requests:
@@ -194,15 +195,21 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 ```json
 {
     "req": "/devman/cmdraw?bus=I2CA&addr=6a&hexWr=0F&numToRd=1",
-    "rslt": "ok"
+    "rslt": "ok",
+    "rdData": "6a"
 }
 ```
+
+`rdData` (hex) is only present when `numToRd` is non-zero. A write-only request (`numToRd` omitted or 0) returns just `"rslt": "ok"` once the command has been queued.
 
 ### Error Responses:
 
 - `failBusMissing`: Neither `deviceid` nor `bus` parameter provided.
 - `failMissingAddr`: Neither `deviceid` nor `addr` parameter provided.
 - `failBusNotFound`: The specified bus was not found.
+- `readTimeout`: A read was requested but did not complete within `timeoutMs`.
+
+> **Note:** the wait is capped at 20 ms to avoid stalling other processing, so a read can return `readTimeout` when the bus is busy (e.g. polling other devices). Changes to make reads more reliable (result delivered from the bus task, longer optional `timeoutMs`) are in progress on the device-library branch.
 
 ## 3. `/devman/cmdjson`
 

@@ -21,7 +21,7 @@ Each device type record contains:
 | `deviceType` | Name of the device type | `"LSM6DS"`, `"MT6701"` |
 | `addresses` | I2C addresses where this device may be found | `"0x6a,0x6b"` |
 | `detectionValues` | Commands to identify the device type | `"0x75=0x6a"` (WHO_AM_I check) |
-| `initValues` | Commands to initialize the device | `"0x10=0x60"` (configure register) |
+| `initValues` | Commands to initialize the device | `"0x1060"` (write 0x60 to register 0x10) |
 | `pollInfo` | Configuration for polling the device | See Polling section |
 | `pollDataSizeBytes` | Size of data returned by each poll | `12` |
 | `devInfoJson` | Device information, polled data response format and actions — see [Device Type Record Format](DeviceTypeRecordFormat#devinfojson) | Manufacturer, description, response decode schema, actions |
@@ -30,8 +30,7 @@ Each device type record contains:
 ### Base and Extended Records
 
 **Base Device Type Records:**
-- Stored in flash memory (const data)
-- Generated from device definition files
+- Compiled into the firmware from the device definition files (`DeviceTypeRecords.json` etc.). The strings, field tables and scan lists are `const` data; the record array itself is a static array in RAM
 - Covers common I2C devices (IMUs, sensors, displays, etc.)
 - Organized into scan priority lists for efficient detection
 
@@ -39,7 +38,7 @@ Each device type record contains:
 - Created dynamically at runtime
 - Stored in RAM (with PSRAM support if available)
 - Added by custom device classes or application code
-- Maximum of 64 extended records
+- Maximum of 20 extended records (`MAX_EXTENDED_DEV_TYPE_RECORDS`), shared by everything that registers them, including statically configured devices that supply a record
 - Allow applications to add support for new device types
 
 ### Adding Extended Device Types
@@ -51,8 +50,8 @@ DeviceTypeRecordDynamic devTypeRec(
     "CUSTOM_SENSOR",                    // Device type name
     "0x48,0x49",                        // I2C addresses
     "0x00=0x1234",                      // Detection (WHO_AM_I)
-    "0x01=0x80",                        // Initialization
-    "c=01=r6&i=100&s=10",               // Polling info
+    "0x0180",                           // Initialization: write 0x80 to register 0x01
+    R"({"c":"0x01=r6","i":100,"s":10})", // Polling info - a JSON object (i is in milliseconds)
     6,                                  // Poll data size
     "{\"name\":\"Custom\",\"desc\":\"Custom Sensor\"}", // Device info JSON
     myDecodeFunction                    // Decode function
@@ -62,7 +61,7 @@ uint16_t deviceTypeIndex = 0;
 deviceTypeRecords.addExtendedDeviceTypeRecord(devTypeRec, deviceTypeIndex);
 ```
 
-Extended device type addresses are automatically added to the highest scan priority list for fast detection.
+Extended device type addresses are added to the highest scan priority list, but the scanner takes a copy of the priority lists when it starts (`BusScanner::setup`). Records added after that are still identified, just without the priority boost. Extended records are tried **before** compiled records at the same address.
 
 ## Device Type Detection
 
@@ -70,11 +69,14 @@ When scanning detects a device online, the `DeviceIdentMgr` attempts to identify
 
 ### Detection Process
 
-1. **Get Candidate Types**: Query `DeviceTypeRecords` for all device types registered at the detected address
-2. **Iterate Candidates**: Try each candidate type's detection sequence
+1. **Get Candidate Types**: Query `DeviceTypeRecords` for all device types registered at the detected address. Extended (runtime) records come first, then compiled records in the order they appear in the JSON files
+2. **Iterate Candidates**: Try each candidate type's detection sequence in that order. **The first match wins** — later candidates are not tried
 3. **Execute Detection Commands**: Send write/read sequences and check responses
 4. **Match Results**: Compare read data against expected values using masks
 5. **Record Type**: Store the identified device type index if a match is found
+6. **Fallback**: If no candidate matched, a registered [custom identification handler](#custom-device-identification) (if any) is called
+
+Because the first match wins, a record whose detection is empty (or weak) at a shared address must come **after** the more specific records at that address. A record with an empty `detectionValues` matches any device that responds.
 
 ### Detection Record Format
 
@@ -89,14 +91,17 @@ detectionValues: "writeHex=readCheck"
 - Can be multiple bytes: `"0x0F30"` - write to register 0x0F, subregister 0x30
 
 **Read Check:**
-Multiple formats supported:
+Multiple formats supported. The number of bytes read is the length of the (first) check value.
 
 | Format | Example | Description |
 |--------|---------|-------------|
-| Hex value | `"0x6a"` | Expect exact value 0x6a |
-| Multiple options | `"0x6a,0x6c"` | Accept 0x6a OR 0x6c |
-| Binary mask | `"0b11xx00xx"` | Check specific bits (x = don't care) |
-| Read N bytes | `"r4"` | Read 4 bytes (any value accepted) |
+| Hex value | `"0x6a"` | Expect exact value 0x6a. The `0x` prefix is **required** — `"6a"` is rejected and the record will never match |
+| Multi-byte hex | `"0xA005"` | Read 2 bytes, expect 0xA0 then 0x05 |
+| Multiple options | `"0x6a,0x6c"` | Accept 0x6a OR 0x6c (all options must be the same length) |
+| Binary mask | `"0b11xx00xx"` | Check specific bits (x = don't care); 8 bits per byte read |
+| Pause only | `"p25"` (as in `"0x00FF=p25"`) | Write, then pause 25 ms; nothing is read or checked |
+
+`rN` is not a useful detection check: it reads N bytes but currently requires the first byte to be zero. To read bytes without checking them, use a binary mask of `X`s (e.g. `"0bXXXXXXXX"`).
 
 ### Detection Example: LSM6DS IMU
 
@@ -138,24 +143,24 @@ This requires:
 
 ### Detection Timing
 
-**Pause After Send:**
-Some devices need time after write before read:
+**Pause between write and read:**
+Each detection step is a single write-then-read transaction, and a `pNN` in a step is applied **after** that transaction completes. So a device that needs time between being sent a command and returning its answer is described with two steps — a write followed by a pause, then a read with no write:
 
 ```
-detectionValues: "0x75=r1p50"
+detectionValues: "0x00FF=p25&=0bXXXXXXXX00000100"
 ```
 
-- `r1` = read 1 byte
-- `p50` = pause 50ms after send before reading
+- `0x00FF=p25` = write 0x00, 0xFF, then pause 25 ms (nothing read)
+- `=0bXXXXXXXX00000100` = read 2 bytes (no write) and check the second byte is 0x04
 
-This is used for devices that need time to prepare data.
+This is the pattern used by the Trill touch sensors.
 
-### Detection Threshold
+### When Detection Runs
 
-To avoid false positives from transient errors:
-- Multiple consecutive successful detections required
-- Typical threshold: 3-5 successful detection sequences
-- Prevents misidentification due to bus noise or timing issues
+- An address must respond on two consecutive scans before it is considered online, and identification is then attempted **once**
+- An online device that is still unidentified (no record matched, or a handler returned `Deferred`) is retried periodically (about every 3 s per bus)
+- Once identified, a device is not re-checked: it keeps its type until it goes offline (three consecutive failed polls)
+- A bus error during a detection read counts as "no match" for that candidate, so identification moves on to the next candidate
 
 ## Device Initialization
 
@@ -174,61 +179,64 @@ After successful identification, devices are initialized using the `initValues` 
 initValues: "writeHex=readSpec&writeHex=readSpec&..."
 ```
 
-Separated by `&` characters.
+Separated by `&` (or `;`) characters. Each step is split at its **first** `=`: everything before it is written, everything after it is the read spec. **Data to write goes before the `=`**, never after it.
 
 **Write Hex:**
-- Hex string of bytes to write
-- Example: `"0x1060"` writes bytes 0x10, 0x60
+- Hex string of bytes to write: register address followed by data
+- Example: `"0x1060"` writes bytes 0x10, 0x60 (i.e. 0x60 to register 0x10)
+- Empty (as in `"=p20"`) writes nothing
 
 **Read Spec:**
-- `r0` or empty: No read (write-only)
-- `rN`: Read N bytes after write
-- `p<ms>`: Bar access for N milliseconds after write
+- Empty (or no `=` at all): No read (write-only)
+- `rN`: Read N bytes after the write (the data read is discarded)
+- `pNN`: Pause NN milliseconds after this step before the next one. A pause on its own must be written `=pNN` — a bare `pNN` with no `=` is treated as bytes to write
 
 ### Initialization Examples
 
 **Write-Only Init (Common):**
 ```
-initValues: "0x10=0x60&0x11=0x04"
+initValues: "0x1060&0x1104"
 ```
 - Write 0x60 to register 0x10
 - Write 0x04 to register 0x11
 
-**Init with Read Verification:**
+**Write then Read:**
 ```
-initValues: "0x10=0x60=r1&0x11=0x04=r1"
+initValues: "0x00=r1"
 ```
-- Write then read back to verify
+- Write 0x00, then read 1 byte (e.g. to clear an interrupt flag by reading it). The value read is not checked
 
 **Init with Delays:**
 ```
-initValues: "0x10=0x80=p100"
+initValues: "0x1080=p100"
 ```
 - Write 0x80 to register 0x10
 - Wait 100ms (soft reset delay)
 
 **Complex Initialization:**
 ```
-initValues: "0x10=0x80=p100&0x11=0x60&0x12=0x04&0x13=0x10"
+initValues: "0x1080=p100&0x1160&0x1204&0x1310"
 ```
 - Soft reset with 100ms delay
 - Configure three registers
+
+**Pause as a separate step:**
+```
+initValues: "0x8002&=p20&0x8001"
+```
+- Write 0x02 to register 0x80, wait 20 ms, then write 0x01 to register 0x80
 
 ### Bar Access Time
 
 Bar access (`pNN`) prevents the bus from being accessed for N milliseconds:
 
 - **Purpose**: Allow device internal processing (soft reset, calibration, etc.)
-- **Implementation**: Request marked with bar access time, scheduler respects it
+- **Implementation**: During initialisation the bus task waits for the specified time after the step (holding the bus); in poll commands the request is marked with a bar-access time
 - **Use Case**: After power-on, soft reset, or mode changes
 
 ### Init Failure Handling
 
-If initialization fails:
-- Device marked as not fully initialized
-- Polling may be delayed or disabled
-- Re-initialization attempted on next online transition
-- Logged for debugging
+The results of init steps are **not checked**: a step that is NACKed is ignored, the remaining steps are still sent, and the device is marked identified and polled regardless. Initialisation runs again only when the device goes offline and comes back (or is re-identified).
 
 ## Extension Hooks
 
@@ -246,15 +254,18 @@ typedef RaftDeviceIdentVerdict (*RaftNewDeviceIdentFn)(
 virtual void registerNewDeviceIdentHandler(RaftNewDeviceIdentFn fn, void* pCtx);
 ```
 
-Called when a new device is detected, **before** the default address-based identification.
-Use it for devices whose address does not indicate their type — the handler probes the device
-instead.
+Called **after** the default address-based identification, and only when no device type record
+for the address matched (including addresses with no record at all). Use it for devices whose
+address does not indicate their type — the handler probes the device instead.
+
+Note that this means the handler also runs for an address whose records exist but whose detection
+failed (for example after a bus error), so it should only send probes that are safe for any device.
 
 | Verdict | Meaning |
 |---------|---------|
-| `NotMine` | Not this handler's device. Default address-based identification proceeds unchanged |
-| `Handled` | Identified. The handler sets `deviceStatus.deviceTypeIndex`; the bus fills in the rest and the existing polling/decode pipeline is reused. Default identification is skipped |
-| `Deferred` | Not yet identifiable (e.g. mid-arbitration). Leave the device unidentified and unpolled; retry on a later scan |
+| `NotMine` | Not this handler's device. The device stays unidentified (and identification is retried periodically) |
+| `Handled` | Identified. The handler sets `deviceStatus.deviceTypeIndex`; the bus fills in the rest and the existing polling/decode pipeline is reused |
+| `Deferred` | Not yet identifiable (e.g. mid-arbitration). Leave the device unidentified and unpolled; identification is retried periodically (about every 3 s) |
 
 The handler runs in the scanner's context with the device's slot already selected, so it must
 **not** acquire a bus lease.
@@ -320,19 +331,21 @@ Polling retrieves data from identified, initialized devices at regular intervals
 
 Poll information is specified in the device type record's `pollInfo` field:
 
-```
-pollInfo: "c=writeHex=readSpec&writeHex=readSpec&...&i=intervalUs&s=numSamples&h=busHz"
+`pollInfo` is a **JSON object** (in `DeviceTypeRecords.json` it is written as an object; a runtime `DeviceTypeRecordDynamic` takes it as JSON text). A compact `"c=...&i=..."` string is **not** supported — the device would never be polled.
+
+```json
+"pollInfo": { "c": "writeHex=readSpec&writeHex=readSpec&...", "i": intervalMs, "s": numSamples, "h": busHz }
 ```
 
 **Parameters:**
 
 | Parameter | Format | Description | Example |
 |-----------|--------|-------------|---------|
-| `c` | Command specs | Write/read sequences | `01=r6` |
-| `i` | Interval | Poll interval in microseconds | `i=100000` (100ms) |
-| `s` | Samples | Number of results to store | `s=10` |
-| `h` or `busHz` | Bus frequency | I2C bus speed in Hz for this device's polls (0 or absent = use default) | `"h":400000` (400 kHz) |
-| `hSlots` or `busHzSlots` | Slot filter | JSON array of slot numbers (0–63) to which `h` applies (absent or empty = all slots). **Requires JSON format pollInfo.** | `"hSlots":[4,5,6]` |
+| `c` | Command specs | Write/read sequences | `"0x01=r6"` |
+| `i` | Interval | Poll interval in **milliseconds** (see [Poll Interval Units](DeviceTypeRecordFormat#poll-interval-units)) | `"i": 100` (100 ms) |
+| `s` | Samples | Number of poll results to store | `"s": 10` |
+| `h` or `busHz` | Bus frequency | I2C bus speed in Hz for this device's polls (0 or absent = use default) | `"h": 400000` (400 kHz) |
+| `hSlots` or `busHzSlots` | Slot filter | JSON array of slot numbers (0–63) to which `h` applies (absent or empty = all slots) | `"hSlots": [4,5,6]` |
 
 ### Poll Command Format
 
@@ -349,66 +362,56 @@ writeHex=readSpec
 **Read Spec:**
 - `rN`: Read N bytes
 - Example: `r6` = read 6 bytes
+- `=rN` (empty write): read N bytes without writing first
+- Empty (`"0x00="`): write only
+- `pNN`: bar access for NN ms after this command (e.g. `"0x0002=p100"`)
 
 ### Polling Examples
 
 **Simple Polling:**
 ```json
-{
-    "pollInfo": "c=01=r6&i=100000&s=10"
-}
+"pollInfo": { "c": "0x01=r6", "i": 100, "s": 10 }
 ```
 - Command: Write 0x01, read 6 bytes
 - Interval: 100ms
-- Store: 10 samples
+- Store: 10 poll results
 
 **Multiple Poll Commands:**
 ```json
-{
-    "pollInfo": "c=22=r6&23=r6&i=50000&s=20"
-}
+"pollInfo": { "c": "0x22=r6&0x23=r6", "i": 50, "s": 20 }
 ```
 - Command 1: Write 0x22, read 6 bytes (gyro data)
 - Command 2: Write 0x23, read 6 bytes (accel data)
 - Interval: 50ms
-- Store: 20 samples (10 gyro + 10 accel pairs)
+- Store: 20 poll results, each holding both reads (12 bytes)
 
 **High-Speed Polling:**
 ```json
-{
-    "pollInfo": "c=00=r2&i=1000&s=100"
-}
+"pollInfo": { "c": "0x00=r2", "i": 1, "s": 100 }
 ```
 - Command: Write 0x00, read 2 bytes
-- Interval: 1ms (1000μs)
-- Store: 100 samples (for burst data collection)
+- Interval: 1ms (the shortest interval expressible in `pollInfo.i`)
+- Store: 100 poll results (for burst data collection)
 
-**Polling with Custom Bus Speed (compact string format):**
+**Polling with Custom Bus Speed:**
 ```json
-{
-    "pollInfo": "c=22=r6&23=r6&i=4800&s=20&h=400000"
-}
+"pollInfo": { "c": "0x22=r6&0x23=r6", "i": 5, "s": 20, "h": 400000 }
 ```
 - Command 1: Write 0x22, read 6 bytes
 - Command 2: Write 0x23, read 6 bytes
-- Interval: 4.8ms (~208 Hz)
-- Store: 20 samples
+- Interval: 5ms (200 Hz)
+- Store: 20 poll results
 - Bus speed: 400 kHz for this device's polls (restored to default after each poll)
-- Note: `h` can also be specified as `busHz` in JSON format
+- Note: `h` can also be specified as `busHz`
 
 **Polling with Bus Speed on Specific Slots:**
 
-Slot filtering requires the JSON object format of pollInfo (e.g. in DeviceTypeRecords.json):
 ```json
-{
-    "pollInfo": { "c": "22=r6&23=r6", "i": 4800, "s": 20, "h": 400000, "hSlots": [4, 5, 6] }
-}
+"pollInfo": { "c": "0x22=r6&0x23=r6", "i": 5, "s": 20, "h": 400000, "hSlots": [4, 5, 6] }
 ```
 Or using verbose key names:
 ```json
-{
-    "pollInfo": { "c": "22=r6&23=r6", "i": 4800, "s": 20, "busHz": 400000, "busHzSlots": [4, 5, 6] }
-}
+"pollInfo": { "c": "0x22=r6&0x23=r6", "i": 5, "s": 20, "busHz": 400000, "busHzSlots": [4, 5, 6] }
 ```
 - Same polling commands as above
 - Bus speed override only applies when the device is on slot 4, 5, or 6
@@ -420,24 +423,24 @@ Or using verbose key names:
 
 Poll results are stored with timestamps for efficient transmission:
 
-**Storage Format:**
+**Storage Format (one poll result):**
 ```
-[Timestamp][Data 1][Data 2]...[Data N]
+[Timestamp][Data from command 1][Data from command 2]...
 ```
 
 **Timestamp:**
 - 2 bytes, wrap-around at 65536
-- Resolution: 1ms (configurable)
+- Resolution: 100 µs (`POLL_RESULT_RESOLUTION_US`), so it wraps every 6.5536 s
 - Allows reconstruction of exact timing
 
 **Data:**
-- Raw bytes from device
-- Multiple samples stored contiguously
-- Timestamp only stored once per poll
+- Raw bytes from device: the reads of all the poll commands, concatenated
+- Each poll result has its own timestamp
+- Up to `s` poll results are held in a ring buffer
 
-**Example Storage (6-byte sensor, 3 samples):**
+**Example Storage (6-byte sensor, 3 poll results held):**
 ```
-[TS:2bytes][Sample1:6bytes][Sample2:6bytes][Sample3:6bytes] = 20 bytes total
+[TS][6 bytes] [TS][6 bytes] [TS][6 bytes] = 3 x 8 = 24 bytes
 ```
 
 ### Polling Intervals
@@ -634,9 +637,9 @@ Consider these factors when setting poll intervals:
 ### Detection Performance
 
 - **Priority Lists**: Common devices detected faster
-- **Threshold Detection**: 3-5 attempts avoids false positives
+- **Online Threshold**: An address must respond on 2 consecutive scans before identification is attempted
 - **Parallel Scanning**: Multiple addresses per scan cycle
-- **Smart Skip**: Don't re-detect stable devices
+- **Smart Skip**: Addresses that are online and being polled are not scanned; identified devices are not re-detected
 
 ### Polling Performance
 
@@ -647,7 +650,7 @@ Consider these factors when setting poll intervals:
 
 ### Memory Management
 
-- **Device Records**: Const data in flash (base types)
+- **Device Records**: Compiled in (base types; strings and field tables are const data, the record array is in RAM)
 - **Poll Buffers**: Sized per device type
 - **Result Storage**: Ring buffers for efficiency
 - **PSRAM Support**: Large datasets moved to external RAM
@@ -658,6 +661,9 @@ Consider these factors when setting poll intervals:
 
 Enable debug flags:
 ```cpp
+// RaftI2C BusI2C/DeviceIdentMgr.cpp - logs each candidate tried, the bytes read and MATCH / NO MATCH
+#define DEBUG_DEVICE_IDENT_MGR
+// RaftCore DeviceTypes/DeviceTypeRecords.cpp
 #define DEBUG_DEVICE_INFO_RECORDS
 #define DEBUG_LOOKUP_DEVICE_TYPE_BY_INDEX
 #define DEBUG_LOOKUP_DEVICE_TYPE_BY_NAME
@@ -666,8 +672,9 @@ Enable debug flags:
 Common issues:
 - Device not at expected address
 - Wrong WHO_AM_I value (check datasheet)
-- Timing issues (add pause after send)
-- Multiple candidates (refine detection)
+- Check value missing its `0x` / `0b` prefix (logged as `getDetectionRecs ... invalid detection value`; the record never matches)
+- Timing issues (split into a write-and-pause step followed by a read step — see [Detection Timing](#detection-timing))
+- Multiple candidates at the same address (the first match wins — check record order and refine detection)
 
 ### Initialization Issues
 
