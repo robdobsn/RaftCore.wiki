@@ -176,8 +176,8 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 | `bus` | string | One of `deviceid` or `bus`+`addr` | Bus name (e.g., `I2CA`) or bus number. |
 | `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `6a` for I2C address 0x6A). |
 | `hexWr` | string | No | Hex-encoded bytes to write to the device. |
-| `numToRd` | int | No | Number of bytes to read back from the device. When non-zero the request waits for the read and returns it as `rdData`. |
-| `timeoutMs` | int | No | How long to wait for the read to complete (default and maximum 20 ms). |
+| `numToRd` | int | No | Number of bytes to read back from the device. When non-zero the response is sent when the read completes and contains the data as `rdData`. |
+| `timeoutMs` | int | No | How long to allow for the bus transaction (default 1000 ms, maximum 60000 ms). See the note on deferred responses below. |
 | `msgKey` | string | No | Optional key for response correlation. |
 
 ### Example Requests:
@@ -200,21 +200,42 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 }
 ```
 
-`rdData` (hex) is only present when `numToRd` is non-zero. A write-only request (`numToRd` omitted or 0) returns just `"rslt": "ok"` once the command has been queued.
+`rdData` (hex) is only present when `numToRd` is non-zero. A write-only request (`numToRd` omitted or 0) returns `"rslt": "ok"` once the write has completed on the bus, or the bus error (e.g. `BUS_ACK_ERROR` if no device acknowledged).
 
 ### Error Responses:
 
 - `failBusMissing`: Neither `deviceid` nor `bus` parameter provided.
 - `failMissingAddr`: Neither `deviceid` nor `addr` parameter provided.
 - `failBusNotFound`: The specified bus was not found.
-- `readTimeout`: A read was requested but did not complete within `timeoutMs`.
+- `failDeviceNotOnBus`: The device is not on a bus (e.g. a directly-connected device).
+- `failBusQueueFull`: The bus request queue is full.
+- `BUS_ACK_ERROR`, `BUS_SW_TIME_OUT`, ...: The bus transaction failed (e.g. no device acknowledged at the address).
+- `timeout`: The bus transaction did not complete within `timeoutMs`.
+- `readTimeout`: The read did not complete in time (non-deferred transports only, see below).
 
-> **Note:** the wait is capped at 20 ms to avoid stalling other processing, so a read can return `readTimeout` when the bus is busy (e.g. polling other devices). Changes to make reads more reliable (result delivered from the bus task, longer optional `timeoutMs`) are in progress on the device-library branch.
+### Deferred responses
+
+A command does not block the main loop. The response is sent when the bus transaction (write and/or read)
+completes, so it reports the actual result, or with `"error":"timeout"` after `timeoutMs`. It is still a single
+response to the original request:
+
+- **HTTP GET:** the HTTP response is sent when the read completes (status 200 in all cases, including timeout).
+- **WebSocket, BLE and serial (RICSerial frames, e.g. raftjs):** the response carries the request's message number so
+  the client matches it as usual. A resent request with the same message number is ignored while the original is
+  pending.
+- **Serial console and remote-control socket (typed commands):** the response line is printed when available.
+- **Command files (`.api`):** the response is discarded.
+
+Transports which cannot defer a response (e.g. MQTT) fall back to the earlier behaviour: a read waits on the main loop
+(capped at 20 ms, and can return `readTimeout`) and a write returns `ok` once it is queued. The `sysmoddebug/RestAPI` endpoint returns counters for deferred responses
+(`pend` pending, `def` deferred, `cmpl` completed, `tout` timed out, `unk` late completions).
 
 ## 3. `/devman/cmdjson`
 
 **Description**:  
-Routes a JSON command to a specific device. The JSON body must include a `device` field that matches the configured device name or device ID string. The response only indicates whether the command was successfully dispatched; any result from command execution should be obtained via device data updates or separate API calls.
+Routes a JSON command to a specific device. The JSON body must include a `device` field that matches the configured device name or device ID string. Commands for a device on a bus take `hexWr` and `numToRd` fields, as for `/devman/cmdraw`.
+
+For a bus device, the response is sent when the bus transaction completes and contains the result (with `rdData` if `numToRd` is in the body) or the bus error (a [deferred response](#deferred-responses), as for `/devman/cmdraw`). Otherwise the response only indicates whether the command was successfully dispatched; any result from command execution should be obtained via device data updates or separate API calls.
 
 **Method**: `GET`
 
@@ -223,12 +244,18 @@ Routes a JSON command to a specific device. The JSON body must include a `device
 | Parameter | Type   | Required | Description |
 |-|-|-|-|
 | `body` | string | Yes | JSON command string; must include a `device` field. |
+| `timeoutMs` | int | No | How long to allow for a command to a bus device (default 1000 ms). Can also be given in the body. |
 
 ### Example Request:
 
 ```
 /devman/cmdjson?body={"device":"I2CA_20","cmd":"reset"}
+
+# Read 1 byte from register 0x75 of the bus device 1_68
+/devman/cmdjson?body={"device":"1_68","hexWr":"75","numToRd":1}
 ```
+
+The `body` value should be URL-encoded when sent over HTTP.
 
 ### Error Responses:
 
@@ -236,6 +263,7 @@ Routes a JSON command to a specific device. The JSON body must include a `device
 - `failDeviceNotFound`: The specified device was not found.
 - `failNoDeviceSpecified`: The JSON body did not include a `device` field.
 - `failCmdFailed`: The command failed in the device handler.
+- `failBusQueueFull`, bus errors (e.g. `BUS_ACK_ERROR`) and `timeout`: as for `/devman/cmdraw` (bus devices).
 
 ## 4. `/devman/busname`
 
