@@ -18,7 +18,7 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `deviceType` | string | yes | The device type key again (must match the key) |
+| `deviceType` | string | no | The device type key again. Optional: the build fills it in from the key, and fails if it is present and differs |
 | `addresses` | string | yes | I2C address(es) where this device can appear. Formats: single `"0x6a"`, list `"0x1d,0x53"`, range `"0x10-0x18"` |
 | `detectionValues` | string | yes | Detection (identification) sequence — see [Detection Values](#detection-values) |
 | `initValues` | string | yes | Initialisation write sequence — see [Init Values](#init-values) |
@@ -201,7 +201,7 @@ The `devInfoJson` object is the heart of the device type record. It provides met
 | `name` | string | Human-readable device name | `"Robotical Servo"` |
 | `desc` | string | Short description | `"6-Axis IMU"` |
 | `manu` | string | Manufacturer name | `"ST"` |
-| `type` | string | Device type identifier (matches `deviceType`) | `"LSM6DS"` |
+| `type` | string | A copy of the device type key, kept for clients that identify devices by it. It should equal the key (the build warns otherwise); two older records differ (`AdafruitGamepad` has `"Gamepad"`, `RoboticalThermocoupleAmp` has `"Thermocouple"`). New client code should use `deviceTypeKey` from `devman/typeinfo` | `"LSM6DS"` |
 | `clas` | string[] | Device class tags for categorisation | `["ACC","GYRO"]` |
 | `resp` | object | Poll response format — see [Response Format (`resp`)](#response-format-resp) |
 | `actions` | object[] | Writable action definitions — see [Actions](#actions) |
