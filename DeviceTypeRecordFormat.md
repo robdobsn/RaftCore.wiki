@@ -24,8 +24,9 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 | `initValues` | string | yes | Initialisation write sequence — see [Init Values](#init-values) |
 | `pollInfo` | object | yes | Polling configuration — see [Poll Info](#poll-info) |
 | `scanPriority` | string or number | no | `"high"`, `"medium"` or `"low"` (or `1`, `2`, `3`). `"high"` puts the **first** address in the fast-scan list and any other addresses in the medium list. Omit for normal (lowest) priority |
-| `excludeFromAddrMap` | bool | no | `true` keeps the record out of the address → type map and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
-| `deviceTypeId` | string | no | Informational. Not used by the build or by RaftCore at runtime (Robotical RSAO records record their WHOAMI id here) |
+| `probeOnly` (or `excludeFromAddrMap`) | bool | no | `true` keeps the record out of the address → type map, the reserved addresses and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
+| `identPriority` | number | no | -128 to 127, default 0. Records at the same address are tried in descending `identPriority`, then in catalogue order; the first whose detection matches wins |
+| `deviceTypeId` | string or number | no | Hardware type ID: the ID the device reports when an identification hook probes it, in that hook's own numbering (e.g. the RSAO WHOAMI response), such as `"0x0084"`. Looked up with `deviceTypeRecords.getRecordByHwTypeId()` |
 | `_notes` | string | no | Human-readable notes (ignored by the build system) |
 | `devInfoJson` | object | yes | Device information and binary format description — see [devInfoJson](#devinfojson) |
 

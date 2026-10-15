@@ -210,8 +210,18 @@ Open `RaftCore/devtypes/DeviceTypeRecords.json` and add the record inside the to
 
 Tips:
 - **`scanPriority: "high"`** puts the address into the fast-scan list — appropriate for hot-pluggable user devices. Omit it for rarely-changing system devices to keep the high-priority list short. See [I2C Device Scanning](I2CDeviceScanning).
-- The top-level key (`"HDC1080"`) **must equal** the `deviceType` field. The build script does **not** check this: the generated struct is named from the key and the runtime type name comes from `deviceType`, so a mismatch produces confusing names.
-- If another record already claims your address, records are tried in file order and the **first match wins** — make sure a record with weaker detection does not come before yours.
+- The top-level key (`"HDC1080"`) is the device type key. `deviceType` may be omitted; if present the build fails unless it equals the key.
+- If another record already claims your address, records are tried in descending `identPriority` and then in file order, and the **first match wins** — make sure a record with weaker detection does not come before yours (the generator warns when a record with no `detectionValues` does).
+
+Optional fields for identification:
+
+| Field | Meaning |
+|---|---|
+| `identPriority` | Integer from -128 to 127 (default 0). Records at the same address are tried in descending `identPriority`, then in catalogue order |
+| `probeOnly` (or the older `excludeFromAddrMap`) | The record isn't identified by its address: an identification hook that probes the device adopts it (e.g. RSAO devices). Its addresses aren't reserved or prioritised for scanning |
+| `deviceTypeId` | The ID the device reports when an identification hook probes it, in that hook's own numbering (e.g. the RSAO WHOAMI response), as a number or a string such as `"0x0084"`. A hook finds the record with `deviceTypeRecords.getRecordByHwTypeId()` |
+
+The generator also warns when a key appears in more than one catalogue file (the later file's record replaces the earlier one).
 
 ---
 
@@ -287,11 +297,11 @@ DeviceTypeRecordDynamic devTypeRec(
     R"({"name":"MySensor","desc":"...","clas":["TEMP"]})",
     myDecodeFunction);
 
-uint16_t typeIdx = 0;
-deviceTypeRecords.addExtendedDeviceTypeRecord(devTypeRec, typeIdx);
+DeviceTypeIndexType typeIdx = DEVICE_TYPE_INDEX_INVALID;
+DeviceTypeRecords::AddResult result = deviceTypeRecords.addRecord(devTypeRec, typeIdx);
 ```
 
-Up to 20 such *extended* records are supported in total (`MAX_EXTENDED_DEV_TYPE_RECORDS`, shared with anything else that registers them). Their addresses are added to the high-priority scan list if they are registered before the bus scanner starts, and they are tried before compiled records at the same address. See [Adding Extended Device Types](I2CDeviceIdentificationAndPolling#adding-extended-device-types).
+`addRecord()` reports `Added`, `AlreadyPresent` (the same record was added before - `typeIdx` is its index), `Conflict` (a different record with the same key), `Full` or `Invalid`; the older `addExtendedDeviceTypeRecord()` still works. The number and size of these *extended* records are limited by the DeviceManager [`typeTable` settings](DeviceManagerSettings#typetable) (32 records without PSRAM, 256 with, by default). A record added at runtime is treated like a compiled one: it is an identification candidate at its addresses (tried before compiled records at the same address), and its addresses are scanned at its `scanPriority` (high unless set on the `DeviceTypeRecordDynamic`), including when it is added after the bus scanner has started. `identPriority`, `flags` (e.g. `DeviceTypeRecord::FLAG_PROBE_ONLY`) and `setHwTypeId()` set the other fields. See [Adding Extended Device Types](I2CDeviceIdentificationAndPolling#adding-extended-device-types).
 
 For devices that need genuinely bespoke behaviour (custom REST endpoints, non-I²C interfacing, software-only "virtual" devices), implement a full `RaftDevice` subclass and register it with the device factory — see [Device Factory and Classes](DeviceFactoryAndClasses) for the pattern.
 

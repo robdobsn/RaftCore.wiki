@@ -30,15 +30,16 @@ Each device type record contains:
 ### Base and Extended Records
 
 **Base Device Type Records:**
-- Compiled into the firmware from the device definition files (`DeviceTypeRecords.json` etc.). The strings, field tables and scan lists are `const` data; the record array itself is a static array in RAM
+- Compiled into the firmware from the device definition files (`DeviceTypeRecords.json` etc.). The records, strings and field tables are `const` data in flash
 - Covers common I2C devices (IMUs, sensors, displays, etc.)
-- Organized into scan priority lists for efficient detection
+- The address map (identification candidates per address), scan priority lists and hardware type ID lookup are built at runtime from all records, base and extended, and rebuilt when a record is added
 
 **Extended Device Type Records:**
 - Created dynamically at runtime
 - Stored in RAM (with PSRAM support if available)
 - Added by custom device classes or application code
-- Maximum of 20 extended records (`MAX_EXTENDED_DEV_TYPE_RECORDS`), shared by everything that registers them, including statically configured devices that supply a record
+- Limited by the DeviceManager [`typeTable` settings](DeviceManagerSettings#typetable) (by default 32 records and 20 KB without PSRAM, 256 records and 256 KB with), shared by everything that registers them, including statically configured devices that supply a record
+- Identified and scanned like base records: candidates at their addresses (before base records), scanned at their `scanPriority`
 - Allow applications to add support for new device types
 
 ### Adding Extended Device Types
