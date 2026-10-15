@@ -31,7 +31,7 @@ DeviceManager relies on the DeviceFactory to create devices from the `class` fie
 
 ## Device type records
 
-If a device provides a type record, DeviceManager registers it with the device type records and assigns a type index. The type information is used by the REST API (`/devman/typeinfo`) and by published device data.
+If a device provides a type record, DeviceManager registers it with the device type records and assigns a type index. The type information is used by the REST API (`/devman/typeinfo`) and by published device data. Two static devices with the same `type` share one record if their records are identical; if they differ, the second device's record is rejected (an error is logged) and that device has no type index. The number and size of these records are limited by the [`typeTable` settings](DeviceManagerSettings#typetable).
 
 ## Device names and roles
 

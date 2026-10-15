@@ -10,12 +10,27 @@
         DeviceConfig#1,
         DeviceConfig#2
     ],
+    "typeTable": {
+        "maxExtendedRecords": 32,
+        "maxExtendedBytes": 20480
+    }
 }
 ```
 
 **Notes:** 
 - DeviceManager automatically scans the I2C bus to detect devices. For details on the scanning process, priority lists, and multiplexer handling, see [I2C Device Scanning](I2CDeviceScanning).
 - DeviceManager automatically publishes device data through the `devjson` and `devbin` topics. For details on the published message formats and how to subscribe to device data, see [Device Data Publishing](DeviceDataPublishing).
+
+## `typeTable`
+
+Limits for device type records added at runtime (extended records - e.g. the records of static devices). Base records are compiled into the firmware and stored in flash, so they need no limit. Each extended record is one allocation, in PSRAM when the board has it (a typical record is about 540 bytes).
+
+| Setting | Description | Type | Default | Example |
+|-|-|-|-|-|
+| `maxExtendedRecords` | Most extended records | int | 256 with PSRAM, 32 without | `64` |
+| `maxExtendedBytes` | Most bytes used by extended records | int | 262144 with PSRAM, 20480 without | `40000` |
+
+A record that would exceed either limit is not added: a static device whose record isn't added has no device type, and an error is logged. A static device whose record has the same key (`type`) as one already added but different content (for example a different data size) is also not added - give it a distinct `type`.
 
 ## `Buses`
 
