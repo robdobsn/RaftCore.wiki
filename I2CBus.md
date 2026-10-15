@@ -67,11 +67,12 @@ The bus runs in a dedicated FreeRTOS task. These parameters control its scheduli
 
 ### Loop Timing Parameters
 
-The I2C task yields periodically to allow other tasks to run. The unyield budgets control how long scanning is allowed to run before yielding again:
+The I2C task sleeps between passes until the next device poll is due, a request is queued, or `loopYieldMs` has passed (whichever is first). Each pass polls the devices that are due (earliest due first) within a time budget, then scans. The unyield budgets control how long scanning is allowed to run before yielding again; a scan also stops in time for the next poll that is due:
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `loopYieldMs` | int | driver default | Milliseconds the task yields to other tasks each cycle via `vTaskDelay`. |
+| `loopYieldMs` | int | 5 | Longest the task sleeps between passes (milliseconds). Scanning runs at most once per this period. |
+| `pollBudgetUs` | int | 2000 | Time spent polling in each pass (microseconds): no further poll is started once this is used. |
 | `fastScanMaxUnyieldMs` | int | driver default | Maximum milliseconds spent on fast scanning before yielding (internally converted to microseconds). |
 | `slowScanMaxUnyieldMs` | int | driver default | Maximum milliseconds spent on slow scanning before yielding (internally converted to microseconds). |
 
