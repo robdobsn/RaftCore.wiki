@@ -1,7 +1,7 @@
 # NetworkManager SysMod
 
 ## Overview
-The Network Manager module is responsible for managing the network state, including WiFi and Ethernet configuration, retries, and connection monitoring. It provides APIs to configure WiFi in both STA (Station) and AP (Access Point) modes, manage Ethernet settings, and monitor network status.
+The Network Manager module is responsible for managing the network state, including WiFi and Ethernet configuration, retries, and connection monitoring. It provides APIs to configure WiFi in both STA (Station) and AP (Access Point) modes, manage Ethernet settings, and monitor network status. It also provides WiFi link diagnostics and recovers a link which has stopped passing data (see [`wifidiag`](#wifidiag-wifi-diagnostics-recovery-and-link-options) and [WiFi Link Troubleshooting](WiFiLinkTroubleshooting)).
 
 ## NetworkManager Settings
 When constructed normally (in RaftCoreApp for instance) the NetworkManager is configured using the contents of the SysTypes key `NetMan`. The settings available to configure Network are described in [Network Manager Settings](RaftNetworkManagerSettings)
@@ -60,6 +60,7 @@ The API for NetworkManager is included in the [Raft API List](RaftFullAPIList)
 | `/wc`        | GET    | Clear WiFi settings.                                         |
 | `/wifipause` | GET    | Pause or resume WiFi, e.g., `/wifipause/pause`, `/wifipause/resume`. |
 | `/wifiscan`  | GET    | Scan for WiFi networks: `/wifiscan/start` starts a scan, `/wifiscan/results` returns scan status (in progress / done / failed) and cached results. |
+| `/wifidiag`  | GET    | WiFi link diagnostics. With parameters, sets link options (power save, TX power, protocol, bandwidth, gateway ping and recovery, AP lock). (RaftCore versions after 1.58.1) |
 
 ## API Details
 
@@ -213,6 +214,76 @@ A client can support both current and older firmware using the presence of the `
 3. For each `results` response:
    - **`scan` object present (current firmware)**: if `scan.state` is `scanning` keep polling (the `wifi` list, if not empty, is from the previous scan and can be shown as interim information); if `done` (and `scan.id` matches the value from step 1) the `wifi` list is the result of the scan; if `failed` stop (or restart the scan) and report `scan.err`.
    - **no `scan` object (older firmware)**: `"rslt":"fail"` means the scan is still in progress so keep polling; `"rslt":"ok"` with a `wifi` list means the scan is complete - keep this list and don't request `results` again as the next request will return an empty list.
+
+### `/wifidiag` (WiFi diagnostics, recovery and link options)
+
+- **Description**: Returns WiFi station link diagnostics. Any parameters given change link options first. Options set this way last until a restart; the initial values come from the `NetMan` `wifiDiag` settings (see [Network Manager Settings](RaftNetworkManagerSettings#wifi-diagnostics-and-recovery-wifidiag)). (RaftCore versions after 1.58.1)
+- **Method**: GET
+- **Examples**:
+  - `/wifidiag` returns the diagnostics.
+  - `/wifidiag?txPwr=15` limits the transmit power to 15 dBm.
+  - `/wifidiag?bssid=fc:ec:da:11:eb:3b` connects only to that access point (e.g. one node of a mesh); `/wifidiag?bssid=any` clears it.
+  - `/wifidiag?logS=60&pingMs=1000` logs a link summary every minute and pings the gateway every second.
+- **Response**: JSON with a `diag` object (described below).
+
+The endpoint is also available on the serial console (type `wifidiag`), which is useful when the device can't be reached over WiFi.
+
+#### Options
+
+| Parameter | Description |
+|-|-|
+| `ps` | Power save mode: `none`, `min` or `max` |
+| `txPwr` | Maximum transmit power in dBm (2 to 20, 0 = default) |
+| `proto` | PHY protocols: `bgn`, `bg` (no 802.11n, including AMPDU aggregation) or `b`. Reconnects |
+| `bw` | Bandwidth: `20` or `40`. Reconnects |
+| `pingMs` | Gateway ping interval in ms (0 = off, which also turns off recovery) |
+| `pingRecover` | Consecutive gateway ping failures which start a [recovery](#link-recovery) (0 = off) |
+| `logS` | Interval of the link summary log line in seconds (0 = off) |
+| `bssid` | Connect only to the access point with this BSSID, or `any` to clear. Reconnects. Not stored in flash, so a restart clears it. While set, recovery only reconnects to the same access point |
+| `reconnect` | `1` disconnects and reconnects now |
+| `simGwFail` | Testing only: `1` treats gateway ping responses after the first one on a connection as failures, `2` treats all of them as failures. Used to exercise recovery |
+
+#### Response fields (`diag`)
+
+| Field | Description |
+|-|-|
+| `link` | 1 if associated with an access point |
+| `rssi`, `ch`, `bssid`, `aid` | Signal strength (dBm), channel, BSSID and association ID of the current access point |
+| `phy` | Negotiated PHY mode (ESP-IDF `wifi_phy_mode_t`) |
+| `ps`, `txPwr`, `proto`, `bw` | Current power save mode, maximum transmit power (dBm), protocols and bandwidth |
+| `upS` | Time since the current connection was made (s) |
+| `conn`, `disc`, `discReason` | Number of connections and disconnections since startup, and the last disconnect reason (ESP-IDF `wifi_err_reason_t`, e.g. 2 auth expired, 4 assoc expired, 8 disconnected by the device, 15 4-way handshake timeout) |
+| `bcnTO`, `rssiLow` | Beacon timeouts and low-RSSI events |
+| `gotIP`, `lostIP` | IP address obtained/lost events |
+| `ping` | Gateway pings: `target`, interval `ms`, `sent`, `recv`, last and maximum round-trip times (`rttMs`, `maxRttMs`), `consecFail`, `maxConsecFail`, `lastOkAgoMs`, the recovery threshold `recover` and the number of `recoveries` |
+| `recov` | Recovery: number of access point `switches`, number of access points currently `avoided`, any BSSID `lock` (`auto ...` set by recovery or `manual ...` set with `bssid`) and a description of the `last` recovery |
+| `logS` | Link summary log interval |
+| `heap` | Internal heap free (`int`), minimum since startup (`intMin`) and largest free block (`intMaxBlk`), and free PSRAM (`spiram`). A link which stops passing data while the internal heap is nearly exhausted points to a memory problem rather than WiFi |
+
+Example:
+
+```json
+{"req":"/wifidiag","diag":{"link":1,"rssi":-77,"ch":11,"bssid":"fc:ec:da:11:eb:3b","aid":4,"phy":4,"ps":"none","txPwr":15.00,"proto":"bgn","bw":40,"upS":512,"conn":1,"disc":0,"discReason":0,"bcnTO":0,"rssiLow":0,"gotIP":1,"lostIP":0,"ping":{"target":"192.168.86.1","ms":5000,"sent":102,"recv":102,"rttMs":7,"maxRttMs":120,"consecFail":0,"maxConsecFail":0,"lastOkAgoMs":2310,"recover":4,"recoveries":0},"recov":{"switches":0,"avoided":0,"lock":"","last":""},"logS":60,"heap":{"int":192535,"intMin":97560,"intMaxBlk":104448,"spiram":8317776}},"rslt":"ok"}
+```
+
+#### Link recovery
+
+An access point can stop passing data for a station while the station stays associated. RSSI and beacons are normal, so the WiFi driver doesn't disconnect and the device would stay unreachable until it is restarted. Recovery detects this and reconnects. It is on by default (RaftCore versions after 1.58.1):
+
+1. **Detection.** The device pings its gateway (every 5 s by default). After 4 consecutive failures while associated (about 20 s) recovery starts.
+2. **Scan.** A scan is made without disconnecting.
+3. **Switch.** The strongest *other* access point with the same SSID is joined, and the failing access point is avoided by recovery for 10 minutes. If there is no other access point the device reconnects.
+4. **Release.** The lock to the new access point is released when that connection is later lost, so normal access point selection resumes. The lock is never stored in flash, so a restart also releases it.
+
+Safeguards:
+
+- Recoveries are at least 60 s apart.
+- If the gateway has never responded to a ping since startup, it may not respond to pings at all. A threshold three times longer is then used (about 60 s), and only 3 recovery attempts are made.
+- A `bssid` set with `wifidiag` is respected: recovery only reconnects to that access point.
+
+Recoveries are logged as warnings, for example `gateway 192.168.86.1 unreachable for 4 pings while associated with fc:ec:da:11:ef:7d (rssi -75) - recovery 1` and `recovery joining fc:ec:da:11:eb:3b (rssi -77) and avoiding fc:ec:da:11:ef:7d for 600s`. Set `pingMs` to 0 in `wifiDiag` to turn pinging and recovery off.
+
+If recoveries happen regularly on one access point, check the device's transmit power (see [WiFi transmit power](RaftNetworkManagerSettings#wifi-transmit-power)) and its free heap (`heap` above).
 
 ---
 

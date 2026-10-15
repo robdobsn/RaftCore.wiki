@@ -15,8 +15,8 @@
 | `loopAllSysMods`  | Determines if all system modules should be looped over.  | boolean  | `true`  | N/A  |
 | `loopSleepMs`  | The sleep time in milliseconds between loops over system modules.  | integer  | `100`  | `200`  |
 | `supervisorEnable`  | Enables the supervisor to monitor system modules for performance issues.  | boolean  | `true`  | N/A  |
-| `slowSysModMs`  | Threshold in milliseconds for a module's loop to be considered "slow".  | integer  | `1000`  | `500`  |
-| `reportSlowSysMod`  | If enabled, reports modules that exceed the `slowSysModMs` threshold.  | boolean  | `true`  | N/A  |
+| `slowSysModMs`  | Threshold in milliseconds for a module's loop to be considered "slow".  | integer  | `50`  | `100`  |
+| `reportSlowSysMod`  | If enabled, reports modules that exceed the `slowSysModMs` threshold. In RaftCore versions after 1.58.1 the first slow loop of a module is logged at once and further slow loops are summarised every 10 seconds (count and maximum), noting how many slow file system writes occurred (flash erases, which stall all code running from flash). Totals since startup are in `sysmoddebug/SysMan` under `slow` (`n`, `maxMs`, `maxMod`, `fsSlowWrites`, `fsSlowWriteMs`).  | boolean  | `true`  | N/A  |
 | `monitorPeriodMs`  | The interval in milliseconds at which system monitoring occurs.  | integer  | `10000`  | `5000`  |
 | `reportEnable`  | Enables reporting of system status and statistics.  | boolean  | `true`  | N/A  |
 | `reportList`  | A list of system modules to include in monitoring reports.  | array of strings  | `[]` (empty list)  | `["Module1", "Module2"]`  |

@@ -196,6 +196,17 @@ The bus can be paused and resumed (e.g. during firmware update). While paused, s
 
 Individual device addresses can be temporarily *barred* from access for a specified period (in milliseconds). This is used internally after commands that require a device to be left alone while processing (e.g. a soft reset). Barred addresses are skipped by both the scanner and the poller until the bar expires.
 
+## NACKed Writes and Bus Resynchronisation
+
+A write with data bytes queued after the address (e.g. `devman/cmdraw` with `hexWr`, with or without a read) can be NACKed on the address, for example when the device is absent. On the ESP32-S3 the I2C engine then stops part way through its commands. The STOP is not sent, and the next transaction on the bus fails whatever its address. Previously that could be a poll of a present device, so repeated writes to an absent address could make present devices appear to go offline and come back.
+
+In RaftI2C versions after 1.20.1 (with the Raft I2C central, `I2C_USE_RAFT_I2C`):
+
+- An access which fails without executing all of its commands is followed at once by an address-only probe of the same address. This completes a START...STOP sequence on the bus, and its result is ignored.
+- A NACK which ends in a software time-out is reported as `BUS_ACK_ERROR` rather than `BUS_SW_TIME_OUT`.
+
+The ESP-IDF I2C central (`I2C_USE_ESP_IDF`) has not been checked for the same behaviour.
+
 ## Related Documentation
 
 - [I2C Device Scanning](I2CDeviceScanning) — priority-based scanning, multiplexer slot handling, scan modes, hot-swap, and stuck-bus recovery

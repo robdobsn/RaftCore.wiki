@@ -29,6 +29,7 @@
 
 **Built-in SysMods**
 - [NetworkManager](RaftNetworkManagerSysMod)
+- [WiFi Troubleshooting](WiFiLinkTroubleshooting)
 - [BLEManager](RaftBLEManagerSysMod)
 - [WebServer](RaftWebServerSysMod)
 - [MQTTManager](RaftMQTTManagerSysMod)

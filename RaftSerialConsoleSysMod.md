@@ -60,6 +60,9 @@ Sent from another SysMod with `getSysManager()->sendCmdJSON("SerialConsole", ...
 - This is the recommended way to test Raft REST endpoints during bring-up — no network required.
 - Logging output (`LOG_I` etc.) shares the same port; the binary protocol uses MSB-set bytes so it does not collide with log text.
 - On a USB-Serial-JTAG console SerialConsole installs the USB-Serial-JTAG driver (with `rxBuf` / `txBuf` as its ring sizes) and an ESP-IDF log hook that writes to it.
+- **When nothing on the host is reading the USB port** (no terminal has it open), the driver's transmit ring fills and stays full. Each console write then waits up to 10 ms (`RAFT_LOGGER_USB_JTAG_WRITE_TIMEOUT_MS`) and the text is dropped. In RaftCore versions after 1.58.1, once a write has timed out, later writes don't wait (and are dropped) until one succeeds again. A burst of log lines therefore costs one wait rather than 10 ms per line on the logging task, which is often the main loop. When a host starts reading again, output resumes with no lines lost after that point.
+  - In RaftSysMods versions after 1.23.1 the ESP-IDF log hook writes through the same code (`LoggerCore::writeToConsole()`), so this applies to ESP-IDF logging as well as Raft logging.
+  - Main-loop timing measured with a terminal attached can differ from timing with nothing reading the port, so measure both.
 
 ## Related
 

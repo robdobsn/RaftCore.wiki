@@ -49,7 +49,7 @@ Raft currently targets the ESP32 family (ESP32, ESP32-S3, ESP32-C3, ESP32-C6) on
 ## 4. Built-in SysMods
 
 Networking and connectivity:
-- [NetworkManager](RaftNetworkManagerSysMod) ([settings](RaftNetworkManagerSettings))
+- [NetworkManager](RaftNetworkManagerSysMod) ([settings](RaftNetworkManagerSettings), [WiFi troubleshooting](WiFiLinkTroubleshooting))
 - [BLEManager](RaftBLEManagerSysMod) ([settings](RaftBLEManagerSettings))
 - [WebServer](RaftWebServerSysMod)
 - [MQTTManager](RaftMQTTManagerSysMod)
