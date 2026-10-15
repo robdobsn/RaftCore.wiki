@@ -62,9 +62,9 @@ The target device can be identified three ways:
 
 - **By device ID / address** — `RaftDeviceID`, or a device-id string such as `"I2CA_0x6a@0"` / `"1_6a"` (bus name or number, hex address, optional `@slot`).
 - **By device type index** — `DeviceTypeIndexType`.
-- **By device type name** — e.g. `"LSM6DS"`.
+- **By device type key** — e.g. `"LSM6DS"`.
 
-Registration is **deferred**: it is safe to call during `setup()` before the device has been identified — the request is stored and wired up when a matching device comes online (see the bus element status handling). The `const char*` overload accepts *either* a device-id string or a device type name (it first tries to resolve the string as a `bus_addr` identifier, then falls back to a type-name lookup), so callers targeting a specific bus address and callers targeting a type both work.
+Registration is **deferred**: it is safe to call during `setup()` before the device has been identified — the request is stored and wired up when a matching device comes online (see the bus element status handling). The `const char*` overload accepts *either* a device-id string or a device type key (it first tries to resolve the string as a `bus_addr` identifier, then falls back to a type-name lookup), so callers targeting a specific bus address and callers targeting a type both work.
 
 ```cpp
 // e.g. from a SysMod setup(), register for the accelerometer at I2CA 0x15

@@ -280,7 +280,7 @@ Each device object contains the following fields:
 | `x` | string | Hex-encoded device poll payload (same bytes as `pollData` in the devbin record) | `"fb2305e0"` |
 | `t` | integer | Timestamp in milliseconds (device-local, wraps at approximately 49 days) | `123401` |
 | `_o` | integer | Online state: `1` = online, `0` = offline, `2` = pending deletion (see [Device States](#device-state-lifecycle)) | `1` |
-| `_i` | number | Device type index — use the DeviceTypeRecords API or `/devman/typeinfo` to resolve to a device type name and decode schema | `16` |
+| `_i` | number | Device type index — use the DeviceTypeRecords API or `/devman/typeinfo` to resolve to a device type key and decode schema | `16` |
 | `_s` | object | (Optional) Bus-level status information | See Bus Status below |
 
 Additional fields may appear depending on device type (e.g. decoded sensor values added by the bus driver).

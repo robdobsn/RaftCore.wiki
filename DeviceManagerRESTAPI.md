@@ -7,19 +7,19 @@ The API for DeviceManager is included in the [Raft API List](RaftFullAPIList)
 ### Description:
 This endpoint operates in **two modes**:
 
-1. **Type lookup** — supply a `type` parameter (device type name or device type index) to retrieve the static device type record from the firmware's device type database.
+1. **Type lookup** — supply a `type` parameter (device type key or device type index) to retrieve the static device type record from the firmware's device type database.
 2. **Per-device lookup** — supply a `deviceid` (or `bus`+`addr`) to retrieve the type record for the device actually instantiated/detected at that address, along with optional sidecar fields (`name`, `role`) that have been assigned to that specific instance.
 
 Per-device lookup is preferred when the caller wants instance-specific metadata (e.g. the friendly name or role tag) in addition to the type description.
 
 | GET Parameter | Type   | Required | Description                                          |
 |-|-|-|-|
-| `type`     | string | Type-lookup mode | The type name (e.g. `LSM6DS`) **or** numeric device type index. |
+| `type`     | string | Type-lookup mode | The device type key (e.g. `LSM6DS`) **or** numeric device type index. |
 | `deviceid` | string | Per-device mode  | Canonical device identifier `<busNum>_<hexAddr>` (e.g. `1_6a`). For a static device the bus number is `0`. |
 | `bus`      | string | Per-device mode  | Bus name (e.g. `I2CA`) or bus number — used together with `addr`. |
 | `addr`     | string | Per-device mode  | Device address as plain hex without `0x` prefix (e.g. `6a`). |
 
-> Note: A request with only `bus` (no `addr`) is treated as legacy type-name lookup mode (e.g. `?bus=I2CA&type=LSM6DS`) for backward compatibility.
+> Note: A request with only `bus` (no `addr`) is treated as legacy type lookup mode (e.g. `?bus=I2CA&type=LSM6DS`) for backward compatibility.
 
 ### Example Requests:
 
@@ -41,6 +41,7 @@ Per-device lookup is preferred when the caller wants instance-specific metadata 
 ```json
 {
     "req": "/devman/typeinfo?type=LSM6DS",
+    "deviceTypeKey": "LSM6DS",
     "devinfo": {
         "name": "LSM6DS",
         "desc": "6-Axis IMU",
@@ -144,6 +145,13 @@ Other failure reasons:
 - `failBusNotFound`: The supplied bus name/number could not be resolved.
 - `failDeviceNotFound`: Per-device lookup could not find an installed/detected device at the supplied address.
 
+### The device type key
+
+Both modes return `deviceTypeKey`: the device type key of the record (the key of the record in `devTypes`,
+e.g. `LSM6DS`), which identifies the record. Use it rather than `devinfo.type`, which is a copy that can differ
+from the key, and rather than `devinfo.name`, which is the name shown to users and need not be unique.
+`deviceTypeKey` is returned by firmware from October 2026 onwards and is omitted if the device has no type record.
+
 ### Per-device lookup response
 
 When `deviceid` (or `bus`+`addr`) is supplied, the response also contains the canonical fields below. The `name` field is omitted entirely when no friendly name is mapped, and `role` is omitted when the role is the default (`normal`).
@@ -154,6 +162,7 @@ When `deviceid` (or `bus`+`addr`) is supplied, the response also contains the ca
     "rslt": "ok",
     "devinfo": { "name": "LSM6DS", "desc": "6-Axis IMU", ... },
     "dtIdx": 5,
+    "deviceTypeKey": "LSM6DS",
     "name": "IMU1",
     "role": "system"
 }
@@ -448,7 +457,7 @@ Starts a demo device instance (if enabled) with a configurable sample rate, dura
 
 | Parameter | Type | Required | Description |
 |-|-|-|-|
-| `type` | string | No | Device type name; default `ACCDEMO`. |
+| `type` | string | No | Device type key; default `ACCDEMO`. |
 | `rate` | int | No | Sample rate in ms (min 10, max 60000). |
 | `duration` | int | No | Duration in ms (0 for continuous). |
 | `offlineIntvS` | int | No | Offline interval seconds. |

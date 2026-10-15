@@ -14,11 +14,11 @@ Each record serves three purposes:
 
 ## Top-Level Record Structure
 
-Each key inside the top-level `"devTypes"` object is a device type name. Its value is a record with the following fields:
+Each key inside the top-level `"devTypes"` object is a **device type key**, the unique identifier of the record (called the *device type name* in earlier documentation). Its value is a record with the following fields:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `deviceType` | string | yes | Canonical device type name (must match the key) |
+| `deviceType` | string | yes | The device type key again (must match the key) |
 | `addresses` | string | yes | I2C address(es) where this device can appear. Formats: single `"0x6a"`, list `"0x1d,0x53"`, range `"0x10-0x18"` |
 | `detectionValues` | string | yes | Detection (identification) sequence — see [Detection Values](#detection-values) |
 | `initValues` | string | yes | Initialisation write sequence — see [Init Values](#init-values) |

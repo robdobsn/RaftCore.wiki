@@ -47,7 +47,7 @@ Custom devices can register their own device type records:
 
 ```cpp
 DeviceTypeRecordDynamic devTypeRec(
-    "CUSTOM_SENSOR",                    // Device type name
+    "CUSTOM_SENSOR",                    // Device type key
     "0x48,0x49",                        // I2C addresses
     "0x00=0x1234",                      // Detection (WHO_AM_I)
     "0x0180",                           // Initialization: write 0x80 to register 0x01
