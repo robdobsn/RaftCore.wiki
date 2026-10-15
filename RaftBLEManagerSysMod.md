@@ -110,6 +110,8 @@ When `central: 1`, `BLEManager` configures NimBLE for scanning according to:
 
 Each advertisement is decoded by [`BLEAdvertDecoder`](https://github.com/robdobsn/RaftSysMods/blob/main/components/BLEManager/BLEAdvertDecoder.h). Recognised packets (BTHome v1/v2 today) are translated into a synthetic device record and pushed into the [Bus](I2CBus) named by `busConnName` via `RaftBusDevicesIF`, so they become indistinguishable from I²C-discovered devices to the rest of the application — they appear in [Device Manager](DeviceManager) listings, are publishable on `devjson` / `devbin`, and are recordable by [DataLogger](DataLogger).
 
+The device type of these devices is the device type record named by `deviceTypeKey` in that bus's configuration (in the Device Manager's bus list); it defaults to `BLEBTHome`, the record that decodes the BTHome records the decoder produces. If no record has that key, a warning is logged and no BLE devices are reported.
+
 Outbound connections (acting as a client to another peripheral) are not currently supported in Raft. Devices that broadcast their state (BTHome thermometers, hygrometers, motion sensors, etc.) are the intended use case.
 
 ## Comms channel
