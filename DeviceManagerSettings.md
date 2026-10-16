@@ -82,7 +82,7 @@ Used to attach a friendly `name` and/or `role` to a device that is dynamically d
 | `addr` | Device address on the bus (hex, with or without `0x`). | string | N/A | `"0x36"` |
 | `name` | Friendly name to assign to the bus device. | string (optional) | — | `"FuelGauge"` |
 | `role` | Role tag for the bus device (e.g. `"system"`). | string (optional) | `"normal"` | `"system"` |
-| `expectType` | With `role: "system"`: the device type key this device must be. That type is protected - it can't be disabled, overridden or replaced (by `typePolicy`, a type file or code). | string (optional) | — | `"MAX17048"` |
+| `expectType` | With `role: "system"`: the device type key this device must be. That type is protected - it can't be disabled, overridden or replaced (by `typePolicy`, a type file or code). A device at this address identified as a different type is logged as an error, and code that uses the device can check the expected type (`DeviceManager::getDeviceExpectedType()`) so it doesn't misread its data. | string (optional) | — | `"MAX17048"` |
 | `enable` | Set to `false` to skip this entry. | bool (optional) | `true` | `false` |
 
 ### Example
@@ -91,7 +91,7 @@ Used to attach a friendly `name` and/or `role` to a device that is dynamically d
 "Devices": [
     { "class": "Buzzer", "name": "Buzzer1" },
     { "class": "MotorControl", "name": "MotorControl", "role": "system" },
-    { "bus": "I2CA", "addr": "0x36", "name": "FuelGauge", "role": "system" },
+    { "bus": "I2CA", "addr": "0x36", "name": "FuelGauge", "role": "system", "expectType": "MAX17048" },
     { "bus": "I2CA", "addr": "0x6a", "name": "IMU1" }
 ]
 ```
