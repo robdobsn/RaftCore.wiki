@@ -47,6 +47,7 @@ A `Devices` entry that omits the `class` field is treated as a **bus-tagging ent
 - **Named values**: `getNamedValue()` and `getNamedString()` use the form `DeviceName.paramName` to query values on a specific device; `setNamedValue()` and `setNamedString()` route writes the same way.
 - **JSON command routing**: `receiveCmdJSON()` expects a JSON body with a `device` field and forwards the command to that device.
 - **Device events**: Device status/event callbacks are registered and forwarded to SysManager as `sysevent` messages.
+- **Device status changes**: `registerForDeviceStatusChange()` listeners get a `BusAddrStatus` for each bus device that comes online, goes offline or changes identity - see [identity changes](I2CDeviceIdentificationAndPolling#when-detection-runs) (`identEvent`: `Identified`, `TypeChanged`, `Lost`). Subscriptions made with `registerForDeviceData()` by device ID last through re-identification and absences, so a consumer should subscribe through DeviceManager rather than on the bus.
 
 ## Consuming device data in a SysMod
 

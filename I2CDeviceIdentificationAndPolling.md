@@ -161,10 +161,22 @@ This is the pattern used by the Trill touch sensors.
 ### When Detection Runs
 
 - Devices are identified only once the device type records are complete: until the [device type file](DeviceManagerSettings#device-type-file) (or another registered record source) has been loaded, an address found online stays unidentified, and is identified as soon as the records are complete
-- An address must respond on two consecutive scans before it is considered online, and identification is then attempted **once**
-- An online device that is still unidentified (no record matched, or a handler returned `Deferred`) is retried periodically (about every 3 s per bus)
-- Once identified, a device is not re-checked: it keeps its type until it goes offline (three consecutive failed polls)
+- An address must respond on two consecutive scans before it is considered online; it is then identified at once
+- Each element is identified on its own schedule by the bus's identification scheduler (up to 8 elements per pass of the bus task, within `identBudgetUs`). If an attempt doesn't identify it, it is tried again after a delay that depends on the outcome:
+
+  | Outcome | Retried |
+  |-|-|
+  | No record matched, and the identification hook (if any) said `NotMine` | after 3 s, then 6, 12, 24, 48 s and every 60 s after that - and at once when the device type records change (a record added, a policy changed) or a hook is registered |
+  | The hook returned `Deferred` | every 3 s |
+  | A bus error (other than a NACK) interrupted detection, or initialisation | after 100 ms, doubling to 10 s |
+
+  An element is only tried when it answered its last scan, so a device that has just moved to another address isn't identified at its old one
+- Records at an address are tried in order of descending `identPriority`, then descending detection strength (the number of bits the detection compares), then extended records before base records, then catalogue order. So a record whose detection compares nothing (e.g. one with no `detectionValues`) is tried after records that check the device
 - A NACK during a detection read means "no match" for that candidate, so identification moves on to the next candidate. Any other bus error ends the attempt (no weaker candidate or identification hook is tried) and it is retried later
+- A pause of 10 ms or more after a detection or initialisation step doesn't hold up the bus: the element's identification resumes when the pause is over, and the device's address is barred meanwhile (other devices are scanned and polled as usual)
+- Once identified, a device keeps its type until it goes offline (three consecutive failed polls). If a poll fails and a later one succeeds, the failure count is reset and the device is **re-verified**: its type's detection is run again; if it still matches it is re-initialised, otherwise it is identified again (and may get another type). Records identified by a hook (`probeOnly`) and records whose detection has a long pause aren't re-verified
+- Identity changes are reported to device status listeners (`DeviceManager::registerForDeviceStatusChange`) in `BusAddrStatus::identEvent`: `Identified`, `TypeChanged` (re-identified as another type while online) or `Lost` (no longer identified, or gone offline), with `prevDeviceTypeIndex`. `isNewlyIdentified` is also set for `Identified` and `TypeChanged`. A listener that caches anything derived from the type (a decoder, a topic) must rebuild it on `TypeChanged` and drop it on `Lost`
+- Settings made with [`devman/devconfig`](DeviceManagerRESTAPI#5-devmandevconfig) are applied again when the device is identified (or re-verified) again as the same type - after a re-identification, or after it has gone offline and come back. They are forgotten when it is identified as another type
 
 ## Device Initialization
 
@@ -235,12 +247,12 @@ initValues: "0x8002&=p20&0x8001"
 Bar access (`pNN`) prevents the bus from being accessed for N milliseconds:
 
 - **Purpose**: Allow device internal processing (soft reset, calibration, etc.)
-- **Implementation**: During initialisation the bus task waits for the specified time after the step (holding the bus); in poll commands the request is marked with a bar-access time
+- **Implementation**: the device's address is barred for the time after the step. During identification and initialisation a pause of 10 ms or more ends that element's work until the pause is over (shorter pauses are waited inline); in poll commands the rest of the poll is made after the pause
 - **Use Case**: After power-on, soft reset, or mode changes
 
 ### Init Failure Handling
 
-The results of init steps are **not checked**: a step that is NACKed is ignored, the remaining steps are still sent, and the device is marked identified and polled regardless. Initialisation runs again only when the device goes offline and comes back (or is re-identified).
+A step that is NACKed doesn't stop initialisation (some commands, such as a soft reset, are normally NACKed): the remaining steps are sent, and if any step was NACKed initialisation is repeated once; the device is then used, and a warning is logged. Any other bus error during initialisation means the device wasn't initialised: it isn't used, and identification is repeated after a backoff (100 ms doubling to 10 s). A device is initialised again when it is re-identified, re-verified, or goes offline and comes back.
 
 ## Extension Hooks
 
@@ -263,16 +275,17 @@ for the address matched (including addresses with no record at all). Use it for 
 address does not indicate their type — the handler probes the device instead.
 
 Note that this means the handler also runs for an address whose records exist but whose detection
-failed (for example after a bus error), so it should only send probes that are safe for any device.
+didn't match, so it should only send probes that are safe for any device. It isn't run after a bus
+error during detection, or at an address claimed by a record with policy `disabledClaim`.
 
 | Verdict | Meaning |
 |---------|---------|
-| `NotMine` | Not this handler's device. The device stays unidentified (and identification is retried periodically) |
+| `NotMine` | Not this handler's device. The device stays unidentified; it is offered again after 3 s, backing off to every 60 s (and at once when the device type records change or a handler is registered) |
 | `Handled` | Identified. The handler sets `deviceStatus.deviceTypeIndex`; the bus fills in the rest and the existing polling/decode pipeline is reused |
-| `Deferred` | Not yet identifiable (e.g. mid-arbitration). Leave the device unidentified and unpolled; identification is retried periodically (about every 3 s) |
+| `Deferred` | Not yet identifiable (e.g. mid-arbitration). Leave the device unidentified and unpolled; it is offered again every 3 s |
 
-The handler runs in the scanner's context with the device's slot already selected, so it must
-**not** acquire a bus lease.
+The handler runs on the bus task (in the identification scheduler) with the device's slot already
+selected, so it must **not** acquire a bus lease.
 
 > **Registration order is load-bearing.** Scanning is already running by the time `setup()`
 > executes, so anything the handler depends on must exist before the handler is registered.

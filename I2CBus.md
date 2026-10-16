@@ -73,6 +73,7 @@ The I2C task sleeps between passes until the next device poll is due, a request 
 |-----------|------|---------|-------------|
 | `loopYieldMs` | int | 5 | Longest the task sleeps between passes (milliseconds). Scanning runs at most once per this period. |
 | `pollBudgetUs` | int | 2000 | Time spent polling in each pass (microseconds): no further poll is started once this is used. |
+| `identBudgetUs` | int | 5000 | Time spent identifying devices in each pass (microseconds), beyond the first device: no further device is started once this is used (at most 8 per pass). |
 | `fastScanMaxUnyieldMs` | int | driver default | Maximum milliseconds spent on fast scanning before yielding (internally converted to microseconds). |
 | `slowScanMaxUnyieldMs` | int | driver default | Maximum milliseconds spent on slow scanning before yielding (internally converted to microseconds). |
 
