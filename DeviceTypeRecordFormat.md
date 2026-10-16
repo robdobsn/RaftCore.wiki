@@ -325,7 +325,7 @@ Each element in the `resp.a` array describes one decoded value from the poll res
 | **Visible in series** | `vs` | bool/number | no | Whether to show in time-series graphs (default: true). Set to `false` for status bytes |
 | **Visible in info** | `vf` | bool/number | no | Whether to show in device info panel |
 | **Valid-from tag** | `vft` | string | no | Name of another attribute whose value determines whether this attribute's value is valid. E.g. `"valid"` — if the `valid` attribute is false, this attribute's value should be treated as invalid |
-| **Lookup table** | `lut` | object[] | no | Array of `{"r":"range","v":value}` objects providing a lookup table mapping raw values to output values |
+| **Lookup table** | `lut` | object[] | no | Array of `{"r":"range","v":value}` objects mapping values to output values, applied last (after `m`, `s`, `d` and `a`) to the value rounded to an integer. `r` is a value, a list (`"1,2,3"`) or a range (`"0x20-0x30"`); the first row that matches gives the value; a row with `"r":""` is the default for values no row matches (without one, an unmatched value is kept). Applied the same way by raftjs and by the firmware's generated decoder (so in DataLogger, RaftROS and named values) |
 
 ### Type Codes
 
