@@ -80,6 +80,28 @@ The file has the shape of `DeviceTypeRecords.json`, so a compiled record can be 
 
 Each record is checked before it is added - its addresses (`0xHH` or `0xHH-0xHH`), identification fields, command strings (the grammar the firmware uses), the limits above, and that `devInfoJson.resp.b` equals the size the poll reads produce. A record that fails is rejected on its own; the rest of the file is applied, and the first error is reported by `devman/typefile`. A record with neither `addresses` nor `deviceTypeId` is added with a warning, as it can't be identified.
 
+## Saved device settings
+
+Device names, roles, `devconfig` settings and stopped polling can be saved (`save=1` on [`devman/setname`, `setrole`, `devconfig` and `devenable`](DeviceManagerRESTAPI)) and are applied again after a restart. They are kept in one file, keyed by device ID:
+
+| Setting | Description | Type | Default | Example |
+|-|-|-|-|-|
+| `deviceSettingsFile` | Path of the file; empty to save nothing | string | `/local/devsettings.json` | `"/local/mydevs.json"` |
+
+```json
+{
+    "devices": {
+        "1_68": { "name": "Arm IMU", "role": "system", "type": "MPU6050", "devconfig": { "intervalUs": "100000" }, "poll": false }
+    }
+}
+```
+
+- `name` and `role` are applied at startup (a name saved here takes the place of one in the SysType configuration).
+- `devconfig` settings are for the type in `type`: they are applied when the device is identified as that type, and not if it is identified as another.
+- `"poll": false` stops polling the device when it is identified (see `devman/devenable`).
+
+A device ID names a bus and an address (with the multiplexer slot), so the settings belong to whatever device is at that place. Static device IDs are `0_<position in the Devices list>`, so reordering that list moves their settings to other devices.
+
 ## `Buses`
 
 Array of configurations for Buses which must contain at least the settings defined below. Any other information is passed to the bus constructor as part of the JSON configuration and is specific to the type of bus being defined.

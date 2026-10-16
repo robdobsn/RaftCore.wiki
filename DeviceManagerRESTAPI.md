@@ -18,6 +18,9 @@ Per-device lookup is preferred when the caller wants instance-specific metadata 
 | `deviceid` | string | Per-device mode  | Canonical device identifier `<busNum>_<hexAddr>` (e.g. `1_6a`). For a static device the bus number is `0`. |
 | `bus`      | string | Per-device mode  | Bus name (e.g. `I2CA`) or bus number — used together with `addr`. |
 | `addr`     | string | Per-device mode  | Device address as plain hex without `0x` prefix (e.g. `6a`). |
+| `full`     | 0/1    | No | `1`: also return the whole record as `record` - `{"<key>":{...}}` in the [device type file](DeviceManagerSettings#device-type-file) format, so it can be copied into a type file and loads as the same record. |
+
+Per-device mode also returns `displayName` (see `devman/listdevs`).
 
 > Note: A request with only `bus` (no `addr`) is treated as legacy type lookup mode (e.g. `?bus=I2CA&type=LSM6DS`) for backward compatibility.
 
@@ -332,6 +335,7 @@ Configure polling parameters for a bus device at runtime. Supports setting the p
 | `busHz` | int | No | I2C bus speed in Hz for this device's polls. Set to `0` to revert to the default bus speed. Common values: `100000` (100 kHz), `400000` (400 kHz). |
 | `busHzSlots` | string | No | Comma-separated list of slot numbers (0–63) to which `busHz` applies. Omit to keep the current slot mask. Set to empty or `0` to apply to all slots. Example: `4,5,6`. |
 | `sampleRateHz` | number | No | Requested device sample rate. Looked up in the device's `_conf.*` action `map` (see DeviceTypeRecordFormat). Applies **all three** together: writes the mapped `w` bytes to the device, and sets the poll interval and retained-sample count from that entry's `i` (microseconds) and `s`. An explicit `intervalUs` or `numSamples` in the same request overrides the mapped value. |
+| `save` | 0/1 | No | `1`: save the device's settings (those set by this and earlier `devconfig` requests for its type) in the [device settings file](DeviceManagerSettings#saved-device-settings), so they are applied again after a restart. The response then has `saved`. Without it they are applied again when the device is identified again as the same type, until the restart. |
 
 At least one configuration parameter (`intervalUs`, `numSamples`, `busHz`, `busHzSlots` or `sampleRateHz`) should be provided, though the endpoint can also be used to read current values without changing them.
 
@@ -481,7 +485,7 @@ Starts a demo device instance (if enabled) with a configurable sample rate, dura
 ## 8. `/devman/setname`
 
 **Description**:
-Assign a friendly name to a device. The mapping is held in DeviceManager's in-memory name map and applies to both statically-instantiated devices and bus-detected devices. Names assigned via this endpoint are not persisted across restarts — to persist them, add a `name` field on the corresponding `Devices` entry (or a top-level `DeviceNames` map) in the SysType configuration.
+Assign a friendly name to a device. The mapping is held in DeviceManager's in-memory name map and applies to both statically-instantiated devices and bus-detected devices. With `save=1` the name is also saved in the [device settings file](DeviceManagerSettings#saved-device-settings) and applied again after a restart; without it the name lasts until the restart. A name can also be set in the SysType configuration (a `name` field on the `Devices` entry, or a top-level `DeviceNames` map).
 
 **Method**: `GET`
 
@@ -491,12 +495,14 @@ Assign a friendly name to a device. The mapping is held in DeviceManager's in-me
 |-|-|-|-|
 | `deviceid` | string | Yes | Canonical device identifier `<busNum>_<hexAddr>` (use `0_<hexAddr>` for statically-instantiated devices). |
 | `name`     | string | Yes | Friendly name to assign. Must be non-empty. |
+| `save`     | 0/1    | No  | `1`: save it (kept over a restart). |
 
 ### Example Requests:
 
 ```
 /devman/setname?deviceid=1_6a&name=IMU1
 /devman/setname?deviceid=0_0&name=MotorControl
+/devman/setname?deviceid=1_6a&name=Arm%20IMU&save=1
 ```
 
 ### Error Responses:
@@ -504,13 +510,14 @@ Assign a friendly name to a device. The mapping is held in DeviceManager's in-me
 - `failDeviceIdMissing`: No `deviceid` parameter supplied.
 - `failNameMissing`: No `name` parameter supplied (or empty).
 - `failInvalidDeviceId`: The supplied `deviceid` could not be parsed.
+- `failSave`: The name was set but the device settings file couldn't be written.
 
 ## 9. `/devman/setrole`
 
 **Description**:
 Assign a role string to a device. Roles allow callers to distinguish between standard published measurement devices (default role `normal`) and devices that should be treated as system infrastructure (role `system`, e.g. a fuel gauge, charger, or RTC). The role is reflected in the per-device `/devman/typeinfo` response and can be used as a filter for `/devman/listdevs`.
 
-The mapping is held in-memory; pass `role=normal` or an empty `role` to clear it. To assign a role persistently, set the `role` field on the corresponding entry in the SysType `Devices` array (see [DeviceManager Settings](DeviceManagerSettings)).
+Pass `role=normal` or an empty `role` to clear it. With `save=1` the role is also saved in the [device settings file](DeviceManagerSettings#saved-device-settings); a role can also be set with the `role` field of the device's entry in the SysType `Devices` array (see [DeviceManager Settings](DeviceManagerSettings)).
 
 **Method**: `GET`
 
@@ -520,6 +527,7 @@ The mapping is held in-memory; pass `role=normal` or an empty `role` to clear it
 |-|-|-|-|
 | `deviceid` | string | Yes | Canonical device identifier `<busNum>_<hexAddr>`. |
 | `role`     | string | Yes (may be empty) | Role string; common values are `normal` (default) and `system`. Empty or `normal` clears the mapping. |
+| `save`     | 0/1    | No  | `1`: save it (kept over a restart). |
 
 ### Example Requests:
 
@@ -543,7 +551,7 @@ Enumerate currently-known devices. The list contains:
 
 Undetected bus addresses are intentionally **not** reported. An optional `role` filter restricts the result to devices with the supplied role string.
 
-Each entry contains the canonical `deviceid` and, when set/non-default, optional `name` and `role` sidecar fields plus the `dtIdx` (device type index) when known.
+Each entry contains the canonical `deviceid`, its `displayName` and, when set/non-default, optional `name` and `role` sidecar fields plus the `dtIdx` (device type index) when known.
 
 **Method**: `GET`
 
@@ -568,9 +576,9 @@ Each entry contains the canonical `deviceid` and, when set/non-default, optional
     "req": "devman/listdevs",
     "rslt": "ok",
     "devices": [
-        { "deviceid": "0_0",  "name": "MotorControl",        "dtIdx": 12 },
-        { "deviceid": "1_36", "role": "system",              "dtIdx": 7  },
-        { "deviceid": "1_6a", "name": "IMU1",                "dtIdx": 5  }
+        { "deviceid": "0_0",  "name": "MotorControl", "displayName": "MotorControl", "dtIdx": 12 },
+        { "deviceid": "1_36", "displayName": "Fuel Gauge 1_36", "role": "system", "dtIdx": 7 },
+        { "deviceid": "1_6a", "name": "IMU1", "displayName": "IMU1", "dtIdx": 5 }
     ]
 }
 ```
@@ -578,6 +586,7 @@ Each entry contains the canonical `deviceid` and, when set/non-default, optional
 ### Notes:
 
 - `name` is only present in entries that have a friendly name mapped.
+- `displayName` is the name to show for the device: its `name` if it has one, otherwise its type's display name (`devInfoJson.name`, or the device type key) and its device ID. Clients should show this rather than forming their own.
 - `role` is omitted when the role is the default (`normal`).
 - `dtIdx` is omitted when the device type has not been identified.
 
@@ -677,7 +686,7 @@ Identifies devices again. A device that is identified keeps its type, and is pol
 
 ### Description:
 
-Sets a device type's policy at runtime (it isn't saved - use `typePolicy` in the [settings](DeviceManagerSettings#typepolicy) or `"disable"` in the [device type file](DeviceManagerSettings#device-type-file) for that), and identifies the devices it affects again: devices identified as the type if it is no longer enabled (they become another type, or `Lost`), and devices identified as a type it now outranks if it is enabled. Unidentified devices are tried again at once.
+Sets a device type's policy at runtime, and identifies the devices it affects again: devices identified as the type if it is no longer enabled (they become another type, or `Lost`), and devices identified as a type it now outranks if it is enabled. Unidentified devices are tried again at once.
 
 ### URL Parameters:
 
@@ -685,6 +694,9 @@ Sets a device type's policy at runtime (it isn't saved - use `typePolicy` in the
 |-|-|
 | `type` | Device type key or index |
 | `policy` | `enabled`, `disabled` or `disabledClaim` |
+| `save` | `1`: also set it in the [device type file](DeviceManagerSettings#device-type-file) (`"disable": true` or `"claim"` in the type's entry; for `enabled`, `"disable"` is removed). The rest of the file is kept as it is. The change made now applies at once; the file is applied by the next restart, and the response and `devman/typefile` report `restartRequired` |
+
+Without `save` the policy lasts until the restart. A policy can also be set with `typePolicy` in the [settings](DeviceManagerSettings#typepolicy).
 
 ### Example Request and Response:
 
@@ -699,4 +711,160 @@ Sets a device type's policy at runtime (it isn't saved - use `typePolicy` in the
 ### Error Responses:
 
 - `failTypeNotFound`, `failUnknownPolicy`, `failProtected` (a type a system device expects - see `expectType` - can't be disabled).
+- With `save=1`: `failNoTypeFile` (no type file is configured), `failTypeFileRead`, `failTypeFileWrite`.
+
+---
+
+## 14. `/devman/types`
+
+### Description:
+
+The device type table, a page at a time: each type's index, key, where its record comes from (`base` compiled in, `override` a compiled record replaced by the type file, `extended` added at runtime) and its policy. `generation` increases whenever the table changes.
+
+### URL Parameters:
+
+| Parameter | Description |
+|-|-|
+| `offset` | First entry (default 0) |
+| `count` | Number of entries (default 50, at most 200) |
+
+### Example Request and Response:
+
+```
+/devman/types?offset=0&count=2
+```
+
+```json
+{"req":"devman/types?offset=0&count=2","total":53,"generation":1,"types":[{"dtIdx":0,"key":"RoboticalLightSensor","src":"base","policy":"enabled"},{"dtIdx":1,"key":"RoboticalServo","src":"base","policy":"enabled"}],"rslt":"ok"}
+```
+
+The whole record of a type, in the device type file format (so it can be copied into a type file), is returned by `devman/typeinfo?type=<key>&full=1` (or `deviceid=<id>&full=1`) as `record`.
+
+---
+
+## 15. `/devman/identinfo`
+
+### Description:
+
+How a bus device is being identified.
+
+### URL Parameters:
+
+| Parameter | Description |
+|-|-|
+| `deviceid` (or `bus` + `addr`) | The device |
+
+### Example Response:
+
+```json
+{"req":"devman/identinfo?deviceid=1_229","deviceID":"1_229","ident":{"online":"online","state":"identified","attempts":0,"nextInMs":0,"dtIdx":1,"polled":true,"reverify":false,"reident":false,"candidates":[{"dtIdx":1,"key":"VL6180"},{"dtIdx":2,"key":"VL53L0X"}],"hook":true},"rslt":"ok"}
+```
+
+| Field | Meaning |
+|-|-|
+| `online` | The bus element's state (`online`, `offline`, ...) |
+| `state` | `pending`, `identified`, `deferred` (an identification hook asked to be asked again), `noMatch`, `busError` or `initFailed` |
+| `attempts` | Attempts with the current outcome (they set the retry backoff) |
+| `nextInMs` | Time to the next attempt (0 if none is due or it is due now) |
+| `dtIdx` | The type it is identified as (omitted, or invalid, if none) |
+| `polled` | It is being polled (false while polling is stopped with `devman/devenable`) |
+| `reverify`, `reident` | Its type is being checked after a poll error, or it is waiting to be identified again |
+| `candidates` | The types tried at its address, in the order they are tried |
+| `hook` | An identification hook is registered for its address |
+
+`failDeviceNotOnBus` for a device that isn't on a bus (a static device), `failNotSupported` for a bus that doesn't report identification.
+
+---
+
+## 16. `/devman/reinit`
+
+### Description:
+
+Runs a device's initialisation (its `initValues`) again, without identifying it again; its `devconfig` settings are then applied again. The work is done on the bus task. Where the connection supports deferred responses (HTTP, serial console, BLE and WebSocket via RICREST) the response is sent when it is done, with `rslt` `ok`, or `fail` and `error` `failInit` (a bus error) or `failTimeout` (5 s); otherwise the response is sent at once with `"queued":true`.
+
+### URL Parameters:
+
+| Parameter | Description |
+|-|-|
+| `deviceid` (or `bus` + `addr`) | The device |
+
+### Example Request and Response:
+
+```
+/devman/reinit?deviceid=1_68
+```
+
+```json
+{"req":"/devman/reinit?deviceid=1_68","rslt":"ok"}
+```
+
+`failDeviceNotOnline` if the device isn't identified and online.
+
+---
+
+## 17. `/devman/devenable`
+
+### Description:
+
+Stops or resumes polling one device. The device stays identified (it is still in `listdevs` and can still be sent commands); only its polling, and so its published data, stops. The setting is kept while the device is offline, and applied when it is identified again; with `save=1` it is also kept over a restart.
+
+### URL Parameters:
+
+| Parameter | Description |
+|-|-|
+| `deviceid` (or `bus` + `addr`) | The device |
+| `poll` | `0` stop polling, `1` resume. Omit to query |
+| `save` | `1`: save it in the [device settings file](DeviceManagerSettings#saved-device-settings) |
+
+### Example Request and Response:
+
+```
+/devman/devenable?deviceid=1_68&poll=0&save=1
+```
+
+```json
+{"req":"/devman/devenable?deviceid=1_68&poll=0&save=1","deviceID":"1_68","poll":false,"online":true,"saved":true,"rslt":"ok"}
+```
+
+`online` is whether the device was online, so the change applied at once (otherwise it applies when the device is identified).
+
+---
+
+## 18. `/devman/reserved`
+
+### Description:
+
+The addresses device type records identify devices at - re-addressable devices (e.g. Robotical RSAOs) keep off them. A system module may reserve further addresses of its own, which aren't listed here.
+
+### Example Response:
+
+```json
+{"req":"devman/reserved","addrs":["0x10","0x11","0x68"],"rslt":"ok"}
+```
+
+---
+
+## 19. `/devman/busstatus`
+
+### Description:
+
+Diagnostics for each bus: poll and scan statistics are reported here (there are no separate poll or scan statistics endpoints).
+
+### URL Parameters:
+
+| Parameter | Description |
+|-|-|
+| `busnum` | One bus (default: every bus) |
+| `reset` | `1`: restart the poll timing statistics after reporting them |
+
+### Response (per bus, under `buses.<busName>`):
+
+| Field | Meaning |
+|-|-|
+| `pollIntegrity` | Poll responses checked, failed, recovered and dropped, and bus recoveries |
+| `pollLoadPct` | Share of bus time the configured polls need |
+| `activity` | The bus task over the last window: passes, busy time and its split (`us`: scan, poll, requests, multiplexer IO), probes and poll steps |
+| `pollTiming` | By address: configured and measured poll interval (mean, min, max, 95th percentile error, histogram), missed polls, rate and bus time per poll |
+| `identTiming` | By address: when it was first seen, came online and was identified (ms since startup), attempts and identification state |
+| `scan` | Scan mode, priority list sizes, background addresses, scan share in use, probe counts, multiplexer slots (`slots`, `slotsKnown`, `slotsChanged`, `slotCycle`) and multiplexer checks and rescans - see [I2C Device Scanning](I2CDeviceScanning) |
 
