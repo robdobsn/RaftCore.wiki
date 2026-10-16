@@ -48,6 +48,38 @@ Sets whether device type records are used for identification, by device type key
 
 A protected type (see `expectType`) can't be disabled. A policy applies to devices identified after it is set; a device already identified keeps its type until it is identified again. A compiled catalogue can also set a record's initial policy with `"disable": true` or `"disable": "claim"` - see [Device Type Record Format](DeviceTypeRecordFormat).
 
+## Device type file
+
+A file of device type records that adds types the firmware doesn't have, overrides compiled ones and disables ones that must not be identified - without rebuilding the firmware. It is loaded at startup, before any device is identified: buses scan for devices meanwhile, and identify them as soon as the file has been loaded. To apply a changed file, upload it (e.g. with `fileupload`) and call [`devman/typefile/apply`](DeviceManagerRESTAPI#11-devmantypefile), which restarts the device.
+
+| Setting | Description | Type | Default | Example |
+|-|-|-|-|-|
+| `typeFile` | Path of the file; empty for none | string | `DeviceLibrary/devLibFile` if set, otherwise `/local/devlib.json` | `"/local/devtypes.json"` |
+| `typeFileRequired` | A missing file is an error (logged, and reported as state `missing`). Either way the compiled records are used | bool | `false` | `true` |
+| `typeFileTimeoutMs` | If the file hasn't been loaded after this long, devices are identified without it (logged) | int | `10000` | `5000` |
+| `typeFileLimits` | Limits for the file's records: `maxFileBytes`, `maxReadBytes` (one command), `maxSamples` (`pollInfo.s`), `maxRecordRingBytes` (poll result size with timestamp x samples) | object | `65536`, `1024`, `256`, `65536` | `{"maxSamples": 64}` |
+
+The file has the shape of `DeviceTypeRecords.json`, so a compiled record can be copied into it unchanged ([Device Type Record Format](DeviceTypeRecordFormat)):
+
+```json
+{
+    "_notes": "other top-level keys, and _notes in a record, are ignored",
+    "devTypes": {
+        "MCP9808": { "addresses": "0x18-0x1f", "detectionValues": "...", "pollInfo": {...}, "devInfoJson": {...} },
+        "MyNewSensor": { "addresses": "0x4a", "detectionValues": "...", "pollInfo": {...}, "devInfoJson": {...} },
+        "LSM6DS": { "disable": true }
+    }
+}
+```
+
+- **A new key** adds a record (as an extended record, within the `typeTable` limits).
+- **The key of a compiled record** overrides it: the file's record replaces the compiled one, keeping its device type index. The compiled record is not tried as well - if the file's detection doesn't match, the device isn't identified by that type.
+- **`"disable": true`** (or `"claim"`, as `disabledClaim` in `typePolicy`) disables a type that is present; the rest of the entry is ignored, so a type can be disabled by copying its record and adding one field. With a full record and a new key, the record is added already disabled. Disabling a key that isn't present is reported as an error.
+- `deviceType`, if present, must equal the key. A protected type (see `expectType`) can't be overridden or disabled.
+- `devTypes: {}` is a valid file with no custom types.
+
+Each record is checked before it is added - its addresses (`0xHH` or `0xHH-0xHH`), identification fields, command strings (the grammar the firmware uses), the limits above, and that `devInfoJson.resp.b` equals the size the poll reads produce. A record that fails is rejected on its own; the rest of the file is applied, and the first error is reported by `devman/typefile`. A record with neither `addresses` nor `deviceTypeId` is added with a warning, as it can't be identified.
+
 ## `Buses`
 
 Array of configurations for Buses which must contain at least the settings defined below. Any other information is passed to the bus constructor as part of the JSON configuration and is specific to the type of bus being defined.

@@ -581,3 +581,59 @@ Each entry contains the canonical `deviceid` and, when set/non-default, optional
 - `role` is omitted when the role is the default (`normal`).
 - `dtIdx` is omitted when the device type has not been identified.
 
+---
+
+## 11. `/devman/typefile`
+
+### Description:
+
+Reports what was done with the [device type file](DeviceManagerSettings#device-type-file) at startup. `devman/typefile/apply` restarts the device to apply a changed file (the reply is sent first).
+
+### Example Requests:
+
+```
+/devman/typefile
+/devman/typefile/apply
+```
+
+### Example Success Response:
+
+```json
+{
+    "req": "devman/typefile",
+    "file": "/local/devlib.json",
+    "state": "applied",
+    "present": true,
+    "applied": true,
+    "crc": "2c68",
+    "added": 1, "replaced": 1, "unchanged": 0, "disabled": 1, "rejected": 1, "warnings": 0,
+    "firstError": "BenchBad: detectionValues BadCheck at 7",
+    "firstWarning": "",
+    "records": 1, "maxRecords": 256, "bytes": 1015, "maxBytes": 262144,
+    "maxFileBytes": 65536,
+    "identReady": true,
+    "rslt": "ok"
+}
+```
+
+### Fields:
+
+| Field | Meaning |
+|-|-|
+| `state` | `none` (no file), `missing` (no file, and `typeFileRequired`), `error` (the file couldn't be read or isn't valid JSON with a `devTypes` object), `applied`, or `loading` |
+| `present` | A file was found at startup |
+| `applied` | Something from the file is in effect |
+| `crc` | CRC16-CCITT of the file as loaded - the algorithm of `filehash`, so comparing the two tells whether the file on disk is the one in effect |
+| `added`, `replaced`, `unchanged`, `disabled`, `rejected`, `warnings` | Records added, compiled records overridden, records identical to one present, types disabled, entries rejected, and warnings |
+| `firstError`, `firstWarning` | `"<key>: <reason>"` for the first entry rejected (or the reason the file was), and the first warning |
+| `records`, `maxRecords`, `bytes`, `maxBytes` | Extended records in use (from the file and static devices) and their limits |
+| `identReady` | Devices are being identified (the file has been loaded, or its timeout has passed) |
+
+### Error Responses:
+
+- `failNoTypeFile`: `apply` with no type file configured.
+
+### `/devlib`
+
+The same status with the fields of the device library endpoint of the feature/device-library firmware: `file`, `present`, `applied`, `appliedCrc16`, `added` (records in effect from the file), `suppressed` (types disabled), `rejected`, `maxRecords` (extended records free for the file), `maxFileBytes` and `firstError`.
+

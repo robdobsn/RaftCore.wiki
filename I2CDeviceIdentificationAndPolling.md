@@ -62,7 +62,9 @@ uint16_t deviceTypeIndex = 0;
 deviceTypeRecords.addExtendedDeviceTypeRecord(devTypeRec, deviceTypeIndex);
 ```
 
-Extended device type addresses are added to the highest scan priority list, but the scanner takes a copy of the priority lists when it starts (`BusScanner::setup`). Records added after that are still identified, just without the priority boost. Extended records are tried **before** compiled records at the same address.
+An extended record's addresses are scanned at its `scanPriority`; the scanner reloads its lists when records are added. Extended records are tried **before** compiled records at the same address.
+
+Records can also be supplied without code, in a [device type file](DeviceManagerSettings#device-type-file) loaded at startup - which can also override compiled records and disable types.
 
 ## Device Type Detection
 
@@ -158,10 +160,11 @@ This is the pattern used by the Trill touch sensors.
 
 ### When Detection Runs
 
+- Devices are identified only once the device type records are complete: until the [device type file](DeviceManagerSettings#device-type-file) (or another registered record source) has been loaded, an address found online stays unidentified, and is identified as soon as the records are complete
 - An address must respond on two consecutive scans before it is considered online, and identification is then attempted **once**
 - An online device that is still unidentified (no record matched, or a handler returned `Deferred`) is retried periodically (about every 3 s per bus)
 - Once identified, a device is not re-checked: it keeps its type until it goes offline (three consecutive failed polls)
-- A bus error during a detection read counts as "no match" for that candidate, so identification moves on to the next candidate
+- A NACK during a detection read means "no match" for that candidate, so identification moves on to the next candidate. Any other bus error ends the attempt (no weaker candidate or identification hook is tried) and it is retried later
 
 ## Device Initialization
 
