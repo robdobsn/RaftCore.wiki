@@ -46,11 +46,11 @@ Sets whether device type records are used for identification, by device type key
 "typePolicy": { "VCNL4040": "disabled", "AS5600": "disabledClaim" }
 ```
 
-A protected type (see `expectType`) can't be disabled. A policy applies to devices identified after it is set; a device already identified keeps its type until it is identified again. A compiled catalogue can also set a record's initial policy with `"disable": true` or `"disable": "claim"` - see [Device Type Record Format](DeviceTypeRecordFormat).
+A protected type (see `expectType`) can't be disabled. A policy set here applies from startup. It can also be changed at runtime with [`devman/typepolicy`](DeviceManagerRESTAPI#13-devmantypepolicy) (not saved), which identifies the devices it affects again. A compiled catalogue can also set a record's initial policy with `"disable": true` or `"disable": "claim"` - see [Device Type Record Format](DeviceTypeRecordFormat).
 
 ## Device type file
 
-A file of device type records that adds types the firmware doesn't have, overrides compiled ones and disables ones that must not be identified - without rebuilding the firmware. It is loaded at startup, before any device is identified: buses scan for devices meanwhile, and identify them as soon as the file has been loaded. To apply a changed file, upload it (e.g. with `fileupload`) and call [`devman/typefile/apply`](DeviceManagerRESTAPI#11-devmantypefile), which restarts the device.
+A file of device type records that adds types the firmware doesn't have, overrides compiled ones and disables ones that must not be identified - without rebuilding the firmware. It is loaded at startup, before any device is identified: buses scan for devices meanwhile, and identify them as soon as the file has been loaded. To apply a changed file, upload it (e.g. with `fileupload`) and call [`devman/typefile/apply`](DeviceManagerRESTAPI#11-devmantypefile), which restarts the device. A change to device type records is always applied by a restart: until then `devman/typefile` reports `restartRequired`, so a client making several changes restarts once.
 
 | Setting | Description | Type | Default | Example |
 |-|-|-|-|-|

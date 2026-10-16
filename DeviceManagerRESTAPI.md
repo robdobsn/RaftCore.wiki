@@ -628,6 +628,7 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
 | `firstError`, `firstWarning` | `"<key>: <reason>"` for the first entry rejected (or the reason the file was), and the first warning |
 | `records`, `maxRecords`, `bytes`, `maxBytes` | Extended records in use (from the file and static devices) and their limits |
 | `identReady` | Devices are being identified (the file has been loaded, or its timeout has passed) |
+| `restartRequired` | The file on disk differs from the one loaded at startup (or the device has changed it): `devman/typefile/apply` (a restart) is needed to apply it. A client making several changes can restart once, when it chooses |
 
 ### Error Responses:
 
@@ -636,4 +637,66 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
 ### `/devlib`
 
 The same status with the fields of the device library endpoint of the feature/device-library firmware: `file`, `present`, `applied`, `appliedCrc16`, `added` (records in effect from the file), `suppressed` (types disabled), `rejected`, `maxRecords` (extended records free for the file), `maxFileBytes` and `firstError`.
+
+---
+
+## 12. `/devman/reident`
+
+### Description:
+
+Identifies devices again. A device that is identified keeps its type, and is polled as before, until a different result is known: if the same type matches nothing changes (it isn't initialised again); if another type matches it is initialised and reported as `TypeChanged`; if nothing matches it is reported as `Lost`. A device that isn't identified is tried at once. Devices identified by an identification hook (e.g. Robotical RSAOs) are only identified again when asked for by `deviceid`.
+
+### URL Parameters (one of):
+
+| Parameter | Description |
+|-|-|
+| `deviceid` (or `bus` + `addr`) | One device |
+| `type` | Devices identified as this type (device type key or index) |
+| `all=1` | Every bus device |
+| `unidentified=1` | Devices not identified |
+
+### Example Requests:
+
+```
+/devman/reident?deviceid=1_68
+/devman/reident?type=MPU6050
+/devman/reident?all=1
+```
+
+### Example Success Response:
+
+```json
+{"req":"devman/reident?all=1","buses":2,"rslt":"ok"}
+```
+
+`buses` is the number of buses that accepted the request; the work is done on each bus's task straight after.
+
+---
+
+## 13. `/devman/typepolicy`
+
+### Description:
+
+Sets a device type's policy at runtime (it isn't saved - use `typePolicy` in the [settings](DeviceManagerSettings#typepolicy) or `"disable"` in the [device type file](DeviceManagerSettings#device-type-file) for that), and identifies the devices it affects again: devices identified as the type if it is no longer enabled (they become another type, or `Lost`), and devices identified as a type it now outranks if it is enabled. Unidentified devices are tried again at once.
+
+### URL Parameters:
+
+| Parameter | Description |
+|-|-|
+| `type` | Device type key or index |
+| `policy` | `enabled`, `disabled` or `disabledClaim` |
+
+### Example Request and Response:
+
+```
+/devman/typepolicy?type=APDS9960&policy=disabled
+```
+
+```json
+{"req":"devman/typepolicy?type=APDS9960&policy=disabled","deviceTypeKey":"APDS9960","policy":"disabled","rslt":"ok"}
+```
+
+### Error Responses:
+
+- `failTypeNotFound`, `failUnknownPolicy`, `failProtected` (a type a system device expects - see `expectType` - can't be disabled).
 
