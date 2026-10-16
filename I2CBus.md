@@ -87,6 +87,9 @@ These parameters control how the bus is scanned for devices. They are read direc
 | `scanShareMinPct`, `scanShareMaxPct` | int | 10, 30 | Share of bus time used by slow scanning: the maximum on a quiet bus, falling with the poll load to the minimum. See [I2C Device Scanning](I2CDeviceScanning#scan-timing). |
 | `backgroundSweepMs` | int | 10000 | Time to probe every address nothing can claim (no record, hook or multiplexer) once, on the main bus and every slot. |
 | `fastScanMaxMs` | int | 2000 | Longest time in the fast scan mode (after startup or a scan request). |
+| `slotKnownWeight`, `slotChangedWeight` | int | 2, 3 | How often a multiplexer slot with an online device, or with a recent change, is scanned relative to an empty slot (1). See [I2C Device Scanning](I2CDeviceScanning#multiplexer-slot-scanning-order). |
+| `slotChangedMs` | int | 10000 | How long a slot counts as recently changed. |
+| `muxCheckMs` | int | 100 | Interval between multiplexer supervision probes (one multiplexer address per probe, in turn); 0 turns supervision off. |
 | `scanBoost` | array of strings | `[]` | I2C addresses to promote to the highest scan priority (hex strings, e.g. `"0x6a"`). These are scanned more frequently and detected faster. |
 
 ### Bus Multiplexer Parameters (`mux`)

@@ -119,7 +119,20 @@ Multiplexers are detected during the `MAIN_BUS_MUX_ONLY` phase:
 
 ### Multiplexer Slot Scanning Order
 
-Each list is scanned at every "slot position": the main bus counts as two positions and each multiplexer slot as one, so main-bus devices are found about twice as fast as those on a slot while every slot is still covered.
+Each list is scanned on the main bus and every multiplexer slot in a cycle of slot visits, spread evenly through the cycle. How often a slot is visited depends on its activity:
+
+| Slot | Visits per cycle (default) |
+|-|-|
+| Main bus | 2 |
+| A slot where something came online or went in the last `slotChangedMs` (10 s), or whose multiplexer changed | `slotChangedWeight` (3) |
+| A slot with an online device | `slotKnownWeight` (2) |
+| Any other slot | 1 |
+
+Every slot is in every cycle, so a quiet slot is still covered; the cycle is the sum of the visits (e.g. 13 for the main bus and 8 slots of which 3 have devices, against 10 with no weighting). `devman/busstatus` reports `scan.slots`, `slotsKnown`, `slotsChanged` and `slotCycle`. A slot stays selected for consecutive probes on it (only one slot is ever selected), so the multiplexer isn't rewritten for every probe.
+
+### Multiplexer Supervision and Changes
+
+Every `muxCheckMs` (100 ms) one multiplexer address is probed, in turn, on the slot it is reached through, so a multiplexer that goes (a hub unplugged) or comes is noticed within a few hundred ms. When one goes, the devices on its slots are reported as gone (including devices that aren't polled). After startup, a multiplexer change doesn't restart scanning: its slots are marked as changed (so they are visited most) and a fast scan runs for up to `fastScanMaxMs`. During startup the multiplexers are scanned again from the start, as before.
 
 ### Avoiding False Detections
 
