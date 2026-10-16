@@ -63,6 +63,17 @@ Key formats:
 
 The expected value must start with `0x` (hex) or `0b` (binary). A value without a prefix, such as `0x86=A005`, is rejected and the record never matches; earlier firmware silently treated it as "match any device".
 
+Two more forms:
+
+| Pattern | Meaning | Example |
+|---------|---------|---------|
+| `regAddr=rN` | Read N bytes and compare nothing (the device must answer) | `0x89=p10&=r6` |
+| `...:crc8w` (suffix) | Each 2-byte word read must be followed by a valid Sensirion CRC-8 (poly 0x31, init 0xFF) - turns a serial-number read into a strong check | `0x3682=p1&=0bXXXXXXXXXXXXXXXXXXXXXXXX:crc8w` |
+
+Steps run in order and detection stops at the first step that doesn't match. A NACK counts as "doesn't match"; any other bus error stops identification of that device for now (it is retried later), rather than trying weaker records.
+
+The [grammar section](#command-string-grammar) below lists what the build reports.
+
 Records at the same address are tried in order (runtime-added records first, then the order of the JSON files) and **the first match wins**, so a record with empty or weak detection must come after more specific records that share its address.
 
 ---
@@ -79,11 +90,37 @@ The `initValues` string is a `&`-separated list of I2C write (and optional read/
 | `=pNNN` | Pause NNN milliseconds | `=p250` |
 | `;` or `&` separator | Separates operations | `0x2d0c=;0x310a=` |
 
-Each operation is split at its **first** `=`: the bytes to write go before it, and only a read (`rN`) and/or pause (`pNNN`) may follow it. Data written after the `=` is not sent — `0x10=0x60` writes only `0x10`. A pause must be written `=pNNN`; a bare `pNNN` (no `=`) is sent as data bytes.
+Each operation is split at its **first** `=`: the bytes to write go before it, and only a read (`rN`) and/or pause (`pNNN`) may follow it. Data written after the `=` is not sent — `0x10=0x60` writes only `0x10` (to write both, use `0x1060`); the build reports this as `InitValueNotWritten`. A `0b…` value after the `=` is a number of bytes to read, not data (`InitBinaryIsReadCount`). Write a pause as `=pNNN`; a bare `pNNN` (no `=`) is also a pause (it used to be sent as data bytes) and is reported as `BarePause`.
 
 Operations are executed in order. During a pause the bus task waits for the specified duration, so the bus is not accessed. The results of init operations are not checked.
 
 ---
+
+## Command String Grammar
+
+`detectionValues`, `initValues` and `pollInfo.c` are parsed by one grammar (RaftCore `DeviceTypeGrammar`, with a matching copy in the build script). Problems are reported with the position in the string, at build time for compiled records and when a record is added at runtime. In this release they are reported, not rejected: a **warning** means the string is used as before but probably doesn't do what it appears to; an **error** means the string can't be used as written - a detection string with an error never matches, and an init or poll step with an error is left out.
+
+| Issue | Kind | Meaning |
+|---|---|---|
+| `NotHex` | error | Write bytes that aren't hex (or `0x` with no digits) |
+| `MultipleEquals` | error | More than one `=` in a step |
+| `BadCheck` | error | A detection value that isn't `0x…`, `0b…`, `rN` or a pause |
+| `BadValue` | error | A poll value that isn't `rN`, `r{…}`, `0x…`, `0b…` or a pause |
+| `BadReadLength` | error | `rN` with N missing, 0 or above 65535 |
+| `BadReadExpr` | error | An `r{…}` that doesn't parse, isn't closed or has no `:max` |
+| `ReadExprNotAllowed` | error | `r{…}` outside a poll string |
+| `CrcLength` | error | `:crc8w` on a check whose length isn't a multiple of 3 |
+| `BadPause` | error | A pause over 65535 ms |
+| `OddHex` | warning | An odd number of hex digits (the last digit is lost; its byte is 0) |
+| `BarePause` | warning | `pNN` without `=` (now a pause) |
+| `InitValueNotWritten` | warning | An init value `0x…` (not written) |
+| `InitBinaryIsReadCount` | warning | An init value `0b…` (a number of bytes to read) |
+| `InitValueIgnored` | warning | An init value that isn't `rN` or `pNN` |
+| `MixedCheckLengths` | warning | Detection alternatives of different lengths (only the first length is read) |
+| `BinaryNotWholeBytes` | warning | A `0b…` value that isn't a whole number of bytes |
+
+`scripts/check_device_type_grammar.py <catalogue.json>...` reports these for whole catalogues.
+
 
 ## Poll Info
 

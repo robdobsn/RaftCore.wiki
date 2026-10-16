@@ -102,7 +102,7 @@ Multiple formats supported. The number of bytes read is the length of the (first
 | Binary mask | `"0b11xx00xx"` | Check specific bits (x = don't care); 8 bits per byte read |
 | Pause only | `"p25"` (as in `"0x00FF=p25"`) | Write, then pause 25 ms; nothing is read or checked |
 
-`rN` is not a useful detection check: it reads N bytes but currently requires the first byte to be zero. To read bytes without checking them, use a binary mask of `X`s (e.g. `"0bXXXXXXXX"`).
+`rN` reads N bytes and compares nothing (the device must answer). A `:crc8w` suffix requires each 2-byte word read to be followed by a valid Sensirion CRC-8. See [Command String Grammar](DeviceTypeRecordFormat#command-string-grammar) for what the build reports.
 
 ### Detection Example: LSM6DS IMU
 
