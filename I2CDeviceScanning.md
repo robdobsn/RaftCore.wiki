@@ -63,22 +63,16 @@ Unlike simple linear scanning (0x01, 0x02, 0x03...), the I2C scanner uses **prio
 
 ### Scan Priority Lists
 
-Device addresses are organized into priority lists (typically 3-5 lists). The scanner cycles through these lists with different frequencies:
+The lists come from the device type records (each record's `scanPriority`, built at runtime so records from the [device type file](DeviceManagerSettings#device-type-file) count too), plus `scanBoost` addresses in the first list:
 
-- **Priority 0** (Highest): Scanned most frequently
-- **Priority 1**: Scanned less frequently
-- **Priority 2**: Scanned even less frequently
-- **Priority N**: Scanned least frequently
+- **List 0**: the primary address of each high-priority record, and `scanBoost` addresses
+- **List 1**: the other addresses of high-priority records, and medium-priority records
+- **List 2**: every other address that something could claim - a device type record identifies or claims it, the identification hook handles it, or it is a multiplexer address
+- **Background**: addresses nothing can claim (a device there couldn't be identified). They are probed slowly, spread evenly over `backgroundSweepMs` (default 10 s for every such address on the main bus and every slot), and still appear as unidentified elements
 
-The scan frequency for each priority level follows a quadratic progression: priority N is scanned every `SCAN_PRIORITY_COUNTS[N]` sweeps through higher priorities.
+List 0 is scanned a whole slot position at a time. After each run of list 0, list 1 scans a chunk of (its size / 3) addresses and list 2 a chunk of (its size / 9), fractions carried over. Each list gets the same share of probes as if it were scanned whole every 3 or 9 runs of list 0, but a list-0 address comes round again after one chunk of each lower list rather than after a whole lower list.
 
-**Example Priority Counts:**
-```cpp
-// Priority 0: Every 1 sweep
-// Priority 1: Every 2 sweeps  
-// Priority 2: Every 4 sweeps
-// Priority 3: Every 9 sweeps
-```
+An identification hook declares the addresses it handles with `setNewDeviceIdentAddrRanges()` (Robotical RSAOs: the default address and the assignable range). A hook that doesn't declare any is taken to handle every address, so nothing goes to the background sweep.
 
 ### Benefits of Priority Scanning
 
@@ -125,18 +119,14 @@ Multiplexers are detected during the `MAIN_BUS_MUX_ONLY` phase:
 
 ### Multiplexer Slot Scanning Order
 
-To optimize detection of main-bus devices while still checking all slots:
-
-1. **Main bus scanned twice** per cycle (indices 0 and 1 in slot sequence)
-2. **Multiplexer slots** scanned once per cycle (indices 2 onwards)
-
-This ensures main bus devices are detected quickly while still covering all slots.
+Each list is scanned at every "slot position": the main bus counts as two positions and each multiplexer slot as one, so main-bus devices are found about twice as fast as those on a slot while every slot is still covered.
 
 ### Avoiding False Detections
 
 The scanner implements several checks to avoid incorrectly detecting the same device multiple times:
 
 - **Main bus devices excluded from slot scans**: If a device is detected on the main bus, it won't be reported as present on multiplexer slots (even though it will respond on all slots)
+- **New slot devices checked on the main bus**: a device that answers on a slot but isn't known there is probed on the main bus (slots disabled) first; if it answers there, it is a main-bus device (one that has just come back) and is recorded on the main bus
 - **Multiplexer address slot matching**: Multiplexer addresses are only scanned on their correct slot
 - **IO Expander exclusion**: Defined IO expander addresses are excluded from scanning to avoid conflicts
 
@@ -146,28 +136,28 @@ The scanner implements several checks to avoid incorrectly detecting the same de
 
 | Mode | Speed | Purpose |
 |------|-------|---------|
-| **Fast Scan** | Maximum (time-limited per loop) | Initial device detection, hot-swap detection |
-| **Slow Scan** | Periodic (configurable interval) | Background monitoring for device changes |
+| **Fast Scan** | As fast as the pass allows (`fastScanMaxUnyieldMs` per pass) | After startup or `requestScan(fast)`; ends after its sweeps or `fastScanMaxMs` (default 2 s) |
+| **Slow Scan** | A share of the bus | Steady state: finding devices that are plugged in or removed |
 
-**Fast Scanning:**
-- Runs continuously during `SCAN_FAST` mode
-- Time-limited per service loop iteration (`maxFastTimeInLoopUs`)
-- Used for rapid initial detection and when changes are expected
+**Slow scanning** uses a share of bus time that falls as polling needs more: `scanShareMaxPct` (default 30%) on a quiet bus, reduced in proportion to the poll load down to `scanShareMinPct` (default 10%), so a busy bus keeps time for polls and a quiet one finds devices quickly. The time is earned continuously and spent by each pass of the bus task (at most `slowScanMaxUnyieldMs` per pass, and not more often than every `busScanPeriodMs`). `devman/busstatus` reports the share in use (`scan.sharePct`).
 
-**Slow Scanning:**
-- Runs periodically during `SCAN_SLOW` mode
-- Configurable period via `busScanPeriodMs` (default: typically 10-30 seconds)
-- Monitors for device hot-swapping in steady state
+**Coming online:** an address must answer twice before it is online. After the first answer it is probed again on the next pass (a few ms later) rather than when the scan comes round again, so a new device is online within a few ms of being seen, and identified straight after.
 
-### Configuration
+### Configuration (I2C bus settings)
 
 ```json
 {
-    "DevMan": {
-        "busScanPeriodMs": 20000
-    }
+    "busScanPeriodMs": 5,
+    "scanShareMinPct": 10,
+    "scanShareMaxPct": 30,
+    "backgroundSweepMs": 10000,
+    "fastScanMaxMs": 2000
 }
 ```
+
+### Measured (FeatherS3, 100 kHz, 2026-10-16)
+
+A device that comes back on the main bus at a high-priority address is identified 45-110 ms later with light polling, and 50-265 ms later with about half the bus used by polling (previously 86-206 ms and 430-475 ms).
 
 ## Scan Sweep
 
@@ -266,8 +256,8 @@ The scanner supports device hot-swapping through:
 ### Detection Thresholds
 
 To avoid false positives from transient communication errors:
-- Multiple consecutive successful scans required to mark a device as online
-- Multiple consecutive failed scans required to mark a device as offline
+- Two successful probes are needed to mark a device as online (the second is made on the next pass)
+- Three consecutive failed accesses (scans or polls) mark it as offline - a success in between resets the count
 
 ## Scan Service Function
 

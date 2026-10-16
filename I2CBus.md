@@ -83,7 +83,10 @@ These parameters control how the bus is scanned for devices. They are read direc
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `busScanPeriodMs` | int | ~20000 | Period of the slow background scan in milliseconds. |
+| `busScanPeriodMs` | int | 5 | Minimum time between slow-scan passes (milliseconds). |
+| `scanShareMinPct`, `scanShareMaxPct` | int | 10, 30 | Share of bus time used by slow scanning: the maximum on a quiet bus, falling with the poll load to the minimum. See [I2C Device Scanning](I2CDeviceScanning#scan-timing). |
+| `backgroundSweepMs` | int | 10000 | Time to probe every address nothing can claim (no record, hook or multiplexer) once, on the main bus and every slot. |
+| `fastScanMaxMs` | int | 2000 | Longest time in the fast scan mode (after startup or a scan request). |
 | `scanBoost` | array of strings | `[]` | I2C addresses to promote to the highest scan priority (hex strings, e.g. `"0x6a"`). These are scanned more frequently and detected faster. |
 
 ### Bus Multiplexer Parameters (`mux`)
@@ -164,7 +167,7 @@ The following example configures an I2C bus with a 400 kHz clock, a TCA9548A mul
                 "i2cPort": 0,
                 "i2cFreq": 400000,
                 "taskCore": 1,
-                "busScanPeriodMs": 30000,
+                "busScanPeriodMs": 5,
                 "scanBoost": ["0x6a", "0x36"],
                 "mux": {
                     "enable": true,
