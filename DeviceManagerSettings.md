@@ -32,6 +32,22 @@ Limits for device type records added at runtime (extended records - e.g. the rec
 
 A record that would exceed either limit is not added: a static device whose record isn't added has no device type, and an error is logged. A static device whose record has the same key (`type`) as one already added but different content (for example a different data size) is also not added - give it a distinct `type`.
 
+## `typePolicy`
+
+Sets whether device type records are used for identification, by device type key. Only identification is affected: `typeinfo`, decoding and subscriptions are the same whatever the policy.
+
+| Policy | Meaning |
+|-|-|
+| `enabled` | Used for identification (the default) |
+| `disabled` | Not used: the next record that can identify a device at that address gets the chance, then any identification hook |
+| `disabledClaim` | Not used, but the address still counts as claimed: it stays reserved (re-addressable devices keep off it) and identification hooks aren't run there |
+
+```json
+"typePolicy": { "VCNL4040": "disabled", "AS5600": "disabledClaim" }
+```
+
+A protected type (see `expectType`) can't be disabled. A policy applies to devices identified after it is set; a device already identified keeps its type until it is identified again. A compiled catalogue can also set a record's initial policy with `"disable": true` or `"disable": "claim"` - see [Device Type Record Format](DeviceTypeRecordFormat).
+
 ## `Buses`
 
 Array of configurations for Buses which must contain at least the settings defined below. Any other information is passed to the bus constructor as part of the JSON configuration and is specific to the type of bus being defined.
@@ -66,6 +82,7 @@ Used to attach a friendly `name` and/or `role` to a device that is dynamically d
 | `addr` | Device address on the bus (hex, with or without `0x`). | string | N/A | `"0x36"` |
 | `name` | Friendly name to assign to the bus device. | string (optional) | — | `"FuelGauge"` |
 | `role` | Role tag for the bus device (e.g. `"system"`). | string (optional) | `"normal"` | `"system"` |
+| `expectType` | With `role: "system"`: the device type key this device must be. That type is protected - it can't be disabled, overridden or replaced (by `typePolicy`, a type file or code). | string (optional) | — | `"MAX17048"` |
 | `enable` | Set to `false` to skip this entry. | bool (optional) | `true` | `false` |
 
 ### Example

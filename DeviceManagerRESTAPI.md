@@ -152,6 +152,11 @@ e.g. `LSM6DS`), which identifies the record. Use it rather than `devinfo.type`, 
 from the key, and rather than `devinfo.name`, which is the name shown to users and need not be unique.
 `deviceTypeKey` is returned by firmware from October 2026 onwards and is omitted if the device has no type record.
 
+Both modes also return `src` - where the record comes from: `base` (compiled in), `override` (added at runtime with a
+compiled record's key, replacing it at its index) or `extended` (added at runtime with its own index) - and `policy`:
+`enabled`, `disabled` or `disabledClaim`, whether the record is used for identification (see
+[`typePolicy`](DeviceManagerSettings#typepolicy)). Both are omitted when `deviceTypeKey` is.
+
 ### Per-device lookup response
 
 When `deviceid` (or `bus`+`addr`) is supplied, the response also contains the canonical fields below. The `name` field is omitted entirely when no friendly name is mapped, and `role` is omitted when the role is the default (`normal`).

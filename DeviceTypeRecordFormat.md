@@ -27,6 +27,7 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 | `probeOnly` (or `excludeFromAddrMap`) | bool | no | `true` keeps the record out of the address → type map, the reserved addresses and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
 | `identPriority` | number | no | -128 to 127, default 0. Records at the same address are tried in descending `identPriority`, then in catalogue order; the first whose detection matches wins |
 | `deviceTypeId` | string or number | no | Hardware type ID: the ID the device reports when an identification hook probes it, in that hook's own numbering (e.g. the RSAO WHOAMI response), such as `"0x0084"`. Looked up with `deviceTypeRecords.getRecordByHwTypeId()` |
+| `disable` | bool or string | no | `true`: the record starts disabled (not used for identification); `"claim"`: disabled, but its addresses stay claimed (reserved, and identification hooks aren't run there). A later catalogue file can disable an earlier file's record with an entry that has only this field, e.g. `"VCNL4040": {"disable": true}` |
 | `_notes` | string | no | Human-readable notes (ignored by the build system) |
 | `devInfoJson` | object | yes | Device information and binary format description — see [devInfoJson](#devinfojson) |
 
