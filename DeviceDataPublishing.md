@@ -847,3 +847,14 @@ Devices published via `devjson` and `devbin` follow this state lifecycle:
 - [Registering as a Data Source](RegisteringAsADataSource) - General information about data source registration
 - [StatePublisher SysMod](RaftStatePublisherSysMod) - Publication and subscription system
 - [DeviceManager SysMod](DeviceManager) - DeviceManager features and API
+
+## Showing devices in a client
+
+Published data carries the device ID and the device type index only. A client gets the rest from `devman/typeinfo?deviceid=<id>`, or for every device at once from `devman/listdevs`:
+
+- **`displayName`**: what to show for the device. It is the device name if one is set, otherwise the type display name plus the device ID (e.g. `Accelerometer & Gyroscope 1_68`), so two devices of the same type can be told apart. Use it rather than forming a name yourself.
+- **`name`**: the device name, if one is set.
+- **`deviceTypeKey`**: the device type key, e.g. `MPU6050`. `devinfo.type` usually repeats it but differs for two Robotical records, so don't identify a type by `devinfo.type`.
+- **`devinfo.name`**: the type display name.
+
+In [raftjs](https://github.com/robdobsn/raftjs) from 2.6, these are `DeviceState.displayName`, `deviceName`, `deviceTypeKey` and `busNum`, and `DeviceTypeInfo.typeDisplayName`. Three older fields stay with their current meaning but are deprecated: `DeviceTypeInfo.name` (overwritten by the device name), `DeviceState.deviceType` and `DeviceState.busName` (which holds the bus number). See `devdocs/device-identity-fields.md` in that repo.

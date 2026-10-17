@@ -2,6 +2,16 @@
 
 The API for DeviceManager is included in the [Raft API List](RaftFullAPIList)
 
+### Naming a device type
+
+Endpoints that take a device type accept:
+
+- **`deviceTypeKey=<key>`** - the device type key, e.g. `MPU6050` (the key of the record in `devTypes`). Canonical.
+- **`deviceTypeIndex=<n>`** - the device type index (`dtIdx`, devjson `_i`). Canonical. An index is valid for one boot of one firmware build: look it up again after a restart.
+- **`type=<key or index>`** - the older form, still accepted: a value starting with a digit is tried as an index, then as a key.
+
+If more than one is given, `deviceTypeIndex` is used, then `deviceTypeKey`, then `type`. Responses give the type as `deviceTypeKey` and `dtIdx`.
+
 ## 1. `/devman/typeinfo`
 
 ### Description:
@@ -14,7 +24,7 @@ Per-device lookup is preferred when the caller wants instance-specific metadata 
 
 | GET Parameter | Type   | Required | Description                                          |
 |-|-|-|-|
-| `type`     | string | Type-lookup mode | The device type key (e.g. `LSM6DS`) **or** numeric device type index. |
+| `deviceTypeKey` or `deviceTypeIndex` (or `type`) | string | Type-lookup mode | The device type (see [Naming a device type](#naming-a-device-type)), e.g. `deviceTypeKey=LSM6DS` or `deviceTypeIndex=5`. |
 | `deviceid` | string | Per-device mode  | Canonical device identifier `<busNum>_<hexAddr>` (e.g. `1_6a`). For a static device the bus number is `0`. |
 | `bus`      | string | Per-device mode  | Bus name (e.g. `I2CA`) or bus number — used together with `addr`. |
 | `addr`     | string | Per-device mode  | Device address as plain hex without `0x` prefix (e.g. `6a`). |
@@ -27,11 +37,14 @@ Per-device mode also returns `displayName` (see `devman/listdevs`).
 ### Example Requests:
 
 ```
-# Type lookup by name
-/devman/typeinfo?type=LSM6DS
+# Type lookup by device type key
+/devman/typeinfo?deviceTypeKey=LSM6DS
 
-# Type lookup by type index
-/devman/typeinfo?type=5
+# Type lookup by device type index
+/devman/typeinfo?deviceTypeIndex=5
+
+# The older form (key or index)
+/devman/typeinfo?type=LSM6DS
 
 # Per-device lookup (canonical id)
 /devman/typeinfo?deviceid=1_6a
@@ -466,7 +479,7 @@ Starts a demo device instance (if enabled) with a configurable sample rate, dura
 
 | Parameter | Type | Required | Description |
 |-|-|-|-|
-| `type` | string | No | Device type key; default `ACCDEMO`. |
+| `deviceTypeKey` (or `type`) | string | No | Device type key; default `ACCDEMO`. |
 | `rate` | int | No | Sample rate in ms (min 10, max 60000). |
 | `duration` | int | No | Duration in ms (0 for continuous). |
 | `offlineIntvS` | int | No | Offline interval seconds. |
@@ -475,7 +488,7 @@ Starts a demo device instance (if enabled) with a configurable sample rate, dura
 ### Example Request:
 
 ```
-/devman/demo?type=ACCDEMO&rate=100&duration=10000
+/devman/demo?deviceTypeKey=ACCDEMO&rate=100&duration=10000
 ```
 
 ### Error Responses:
@@ -660,7 +673,7 @@ Identifies devices again. A device that is identified keeps its type, and is pol
 | Parameter | Description |
 |-|-|
 | `deviceid` (or `bus` + `addr`) | One device |
-| `type` | Devices identified as this type (device type key or index) |
+| `deviceTypeKey` or `deviceTypeIndex` (or `type`) | Devices identified as this type (see [Naming a device type](#naming-a-device-type)) |
 | `all=1` | Every bus device |
 | `unidentified=1` | Devices not identified |
 
@@ -668,7 +681,7 @@ Identifies devices again. A device that is identified keeps its type, and is pol
 
 ```
 /devman/reident?deviceid=1_68
-/devman/reident?type=MPU6050
+/devman/reident?deviceTypeKey=MPU6050
 /devman/reident?all=1
 ```
 
@@ -692,7 +705,7 @@ Sets a device type's policy at runtime, and identifies the devices it affects ag
 
 | Parameter | Description |
 |-|-|
-| `type` | Device type key or index |
+| `deviceTypeKey` or `deviceTypeIndex` (or `type`) | The device type (see [Naming a device type](#naming-a-device-type)) |
 | `policy` | `enabled`, `disabled` or `disabledClaim` |
 | `save` | `1`: also set it in the [device type file](DeviceManagerSettings#device-type-file) (`"disable": true` or `"claim"` in the type's entry; for `enabled`, `"disable"` is removed). The rest of the file is kept as it is. The change made now applies at once; the file is applied by the next restart, and the response and `devman/typefile` report `restartRequired` |
 
@@ -701,11 +714,11 @@ Without `save` the policy lasts until the restart. A policy can also be set with
 ### Example Request and Response:
 
 ```
-/devman/typepolicy?type=APDS9960&policy=disabled
+/devman/typepolicy?deviceTypeKey=APDS9960&policy=disabled
 ```
 
 ```json
-{"req":"devman/typepolicy?type=APDS9960&policy=disabled","deviceTypeKey":"APDS9960","policy":"disabled","rslt":"ok"}
+{"req":"devman/typepolicy?deviceTypeKey=APDS9960&policy=disabled","deviceTypeKey":"APDS9960","policy":"disabled","rslt":"ok"}
 ```
 
 ### Error Responses:
@@ -738,7 +751,7 @@ The device type table, a page at a time: each type's index, key, where its recor
 {"req":"devman/types?offset=0&count=2","total":53,"generation":1,"types":[{"dtIdx":0,"key":"RoboticalLightSensor","src":"base","policy":"enabled"},{"dtIdx":1,"key":"RoboticalServo","src":"base","policy":"enabled"}],"rslt":"ok"}
 ```
 
-The whole record of a type, in the device type file format (so it can be copied into a type file), is returned by `devman/typeinfo?type=<key>&full=1` (or `deviceid=<id>&full=1`) as `record`.
+The whole record of a type, in the device type file format (so it can be copied into a type file), is returned by `devman/typeinfo?deviceTypeKey=<key>&full=1` (or `deviceid=<id>&full=1`) as `record`.
 
 ---
 
