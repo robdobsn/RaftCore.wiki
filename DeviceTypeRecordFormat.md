@@ -2,7 +2,7 @@
 
 ## Overview
 
-A **Device Type Record** defines everything Raft needs to discover, identify, initialise, poll, decode and control a specific I2C (or BLE) device. Records are stored in `DeviceTypeRecords.json` and are compiled into C++ constant data at build time by `ProcessDevTypeJsonToC.py`.
+A **Device Type Record** defines everything Raft needs to discover, identify, initialise, poll, decode and control a specific I2C (or BLE) device. Records are stored one per file (RaftCore's in `devtypes/records/<Key>.json`; a project chooses the records it compiles in with [`DeviceTypeSources.json`](DeviceTypeSources)) and are compiled into C++ constant data at build time by `ProcessDevTypeJsonToC.py`. A catalogue file (`{"devTypes": {"<Key>": {...}}}`, such as a SysType's `DevTypes.json` or a runtime [device type file](DeviceManagerSettings#device-type-file)) holds records in the same form.
 
 Each record serves three purposes:
 
@@ -667,7 +667,7 @@ This sends a single byte `0x78` to the device (e.g. "all LEDs off" command).
 
 ## Build-Time Processing
 
-`DeviceTypeRecords.json` is processed by `ProcessDevTypeJsonToC.py` during the build. This script delegates to `DecodeGenerator.py` (struct and decode function generation) and `PseudocodeHandler.py` (pseudocode transpilation):
+The selected records (see [Selecting Device Types](DeviceTypeSources)) are processed by `ProcessDevTypeJsonToC.py` during the build. This script delegates to `DecodeGenerator.py` (struct and decode function generation) and `PseudocodeHandler.py` (pseudocode transpilation):
 
 1. **Validation**: The `b` field is cross-checked against the byte count implied by the `pollInfo.c` command string  
 2. **Struct generation**: A C struct is generated for each device type from the `resp.a` attributes  

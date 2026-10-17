@@ -270,6 +270,10 @@ Note that littlefs (the default file system for raft) supports folders.
 
 For details of the file system itself (LittleFS vs SPIFFS, SD support, runtime API) see [File System](FileSystem).
 
+### DeviceTypeSources.json (optional)
+
+Selects the device type records compiled into the firmware - from RaftCore's records and from folders in the project - with per-record policies. See [Selecting Device Types](DeviceTypeSources).
+
 ### DevTypes.json (optional)
 
 Used to declare custom I²C device type records that should be compiled into the firmware in addition to those shipped with [RaftI2C](https://github.com/robdobsn/RaftI2C). The file is auto-discovered: if `Common/DevTypes.json` exists it is processed first, then `<SysType>/DevTypes.json` if present. Both contribute records to the generated `DeviceTypeRecords_generated.h` and `DevicePollRecords_generated.h`. See [Adding an I2C Device Type](AddingAnI2CDeviceType) and [Device Type Record Format](DeviceTypeRecordFormat).

@@ -8,7 +8,7 @@ This tutorial walks through adding support for a new I2C sensor end-to-end. We u
 
 The same recipe applies to almost any modern I²C device. By the end you will have:
 
-1. A new entry in [`DeviceTypeRecords.json`](https://github.com/robdobsn/RaftCore/blob/main/devtypes/DeviceTypeRecords.json) that the build system compiles into C++ constants.
+1. A new record file, [`devtypes/records/<Key>.json`](https://github.com/robdobsn/RaftCore/tree/main/devtypes/records), that the build system compiles into C++ constants.
 2. Auto-detection on any I²C bus (or multiplexer slot) that your SysMod scans.
 3. Decoded values published to BLE / WebSocket / REST clients with units, ranges and formatting.
 
@@ -18,7 +18,7 @@ Background reading: [Device Type Record Format](DeviceTypeRecordFormat), [I2C De
 
 ## TL;DR
 
-To add a new device type, append one record to `RaftCore/devtypes/DeviceTypeRecords.json` with five things populated:
+To add a new device type, add one record file, `RaftCore/devtypes/records/<Key>.json` (or a file in your project's own records folder - see [Selecting Device Types](DeviceTypeSources)), with five things populated:
 
 | Section | What goes in it |
 |---|---|
@@ -177,12 +177,11 @@ The `b: 4` byte-count is **validated at build time** against the bytes implied b
 
 ## Step 6 — Add the record
 
-Open `RaftCore/devtypes/DeviceTypeRecords.json` and add the record inside the top-level `"devTypes"` object (alphabetical order is the convention):
+Create `RaftCore/devtypes/records/HDC1080.json` (the file name is the device type key) holding the record. To keep the record in your own project instead, put the file in a folder there and select it in [`DeviceTypeSources.json`](DeviceTypeSources):
 
 ```jsonc
-"HDC1080": {
+{
     "addresses": "0x40",
-    "deviceType": "HDC1080",
     "detectionValues": "0xFE=0b0101010001001001&0xFF=0b0001000001010000",
     "initValues": "0x021000=&0x00=",
     "pollInfo": { "c": "=r4&0x00=", "i": 1000, "s": 1 },
@@ -210,24 +209,24 @@ Open `RaftCore/devtypes/DeviceTypeRecords.json` and add the record inside the to
 
 Tips:
 - **`scanPriority: "high"`** puts the address into the fast-scan list — appropriate for hot-pluggable user devices. Omit it for rarely-changing system devices to keep the high-priority list short. See [I2C Device Scanning](I2CDeviceScanning).
-- The top-level key (`"HDC1080"`) is the device type key. `deviceType` may be omitted; if present the build fails unless it equals the key.
-- If another record already claims your address, records are tried in descending `identPriority`, then descending detection strength (the number of bits the detection compares), then in file order, and the **first match wins** — so give your record detection that checks enough bits to tell your device from the others at that address (the generator warns when a record with no `detectionValues` would still be tried first).
+- The file name (`HDC1080`) is the device type key. `deviceType` may be omitted; if present the build fails unless it equals the key.
+- If another record already claims your address, records are tried in descending `identPriority`, then descending detection strength (the number of bits the detection compares), then in device type key order, and the **first match wins** — so give your record detection that checks enough bits to tell your device from the others at that address (the generator warns when a record with no `detectionValues` would still be tried first).
 
 Optional fields for identification:
 
 | Field | Meaning |
 |---|---|
-| `identPriority` | Integer from -128 to 127 (default 0). Records at the same address are tried in descending `identPriority`, then descending detection strength, then in catalogue order |
+| `identPriority` | Integer from -128 to 127 (default 0). Records at the same address are tried in descending `identPriority`, then descending detection strength, then in key order. Use it where the order between two records matters |
 | `probeOnly` (or the older `excludeFromAddrMap`) | The record isn't identified by its address: an identification hook that probes the device adopts it (e.g. RSAO devices). Its addresses aren't reserved or prioritised for scanning |
 | `deviceTypeId` | The ID the device reports when an identification hook probes it, in that hook's own numbering (e.g. the RSAO WHOAMI response), as a number or a string such as `"0x0084"`. A hook finds the record with `deviceTypeRecords.getRecordByHwTypeId()` |
 
-The generator also warns when a key appears in more than one catalogue file (the later file's record replaces the earlier one).
+The generator also warns when a key appears in more than one catalogue file (the later file's record replaces the earlier one). In a catalogue file (`{"devTypes": {...}}`, e.g. a SysType's `DevTypes.json`) records are written as `"HDC1080": { ... }` inside `"devTypes"`.
 
 ---
 
 ## Step 7 — Build and flash
 
-`DeviceTypeRecords.json` is consumed by [`scripts/ProcessDevTypeJsonToC.py`](https://github.com/robdobsn/RaftCore/blob/main/scripts/ProcessDevTypeJsonToC.py) at build time, which produces:
+The selected records are consumed by [`scripts/ProcessDevTypeJsonToC.py`](https://github.com/robdobsn/RaftCore/blob/main/scripts/ProcessDevTypeJsonToC.py) at build time, which produces:
 
 - A C struct `poll_<TYPE>` holding one decoded sample,
 - A `decode()` lambda (or a transpiled custom-pseudocode function),

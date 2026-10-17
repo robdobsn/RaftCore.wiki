@@ -90,6 +90,7 @@ Devices and buses:
 - [DeviceManager](DeviceManager) ([settings](DeviceManagerSettings), [REST API](DeviceManagerRESTAPI))
 - [Device Factory and Classes](DeviceFactoryAndClasses)
 - [Device Type Record Format](DeviceTypeRecordFormat)
+- [Selecting Device Types](DeviceTypeSources) — one file per record, `DeviceTypeSources.json`
 - [Adding an I2C Device Type](AddingAnI2CDeviceType) — step-by-step tutorial
 - [Device Data Publishing](DeviceDataPublishing)
 - [Data Logger](DataLogger)
