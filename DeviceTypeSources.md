@@ -113,9 +113,34 @@ python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore \
 
 `--all` writes every RaftCore record as one catalogue file (also attached to each RaftCore release as `DeviceTypeRecords.json`). `--split <catalogue.json> --out-dir <folder>` splits a catalogue file into one file per record, keeping each record as written.
 
+## Runtime type files
+
+The `typeFile` section of `DeviceTypeSources.json` selects records for a [device type file](DeviceManagerSettings#device-type-file) - records loaded at startup from the device's file system, so they can be added or changed without rebuilding the firmware:
+
+```json
+"typeFile": {
+    "include": ["acme:Gadget", "local:MPU6050"],
+    "policy": { "TrillRing": "disabled" }
+}
+```
+
+It takes the same `include`, `exclude` and `policy` as `builtin`. A `policy` for a type that isn't in the file applies to the compiled record (`disabled` or `disabledClaim` - a type file can't enable a compiled type). To build the file:
+
+```sh
+python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore --select systypes/Main/DeviceTypeSources.json \
+    --typefile --out devlib.json [--compiled build/Main/raft/DeviceTypeRecords.json] [--report report.json]
+```
+
+- The file is minified, without `_notes`, within the 64 KB limit (`--max-bytes`).
+- Each record is reported as **new**, an **override** of a compiled record, or **unchanged** - identical to the compiled record, so left out of the file. Policies are reported as **policy**.
+- Records with data but no on-device decoder are listed. These are new records, and overrides whose response layout differs from the compiled record's. raftjs and the WebUI decode them; DataLogger CSV, RaftROS and named values don't.
+- The compiled records are those of the `builtin` selection of the same files, unless `--compiled` gives a catalogue file. For a project that adds records with `DEV_TYPE_JSON_FILES` or `DevTypes.json`, use `--compiled` with the build's assembled records.
+
+Then upload it as `/local/devlib.new.json`, check it on the device (`devman/typefile/check?file=/local/devlib.new.json` - the device's own rules decide) and apply it (`devman/typefile/apply?file=/local/devlib.new.json`). The raft CLI will do these steps.
+
 ## Plan
 
 See [`devdocs/device-type-record-management-plan.md`](https://github.com/robdobsn/RaftCore/blob/main/devdocs/device-type-record-management-plan.md) for the whole design, including:
 
-- runtime type files built from the same selection (a `typeFile` section) and uploaded with the raft CLI;
+- uploading runtime type files with the raft CLI;
 - builds with no compiled records.

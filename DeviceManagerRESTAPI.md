@@ -609,12 +609,24 @@ Each entry contains the canonical `deviceid`, its `displayName` and, when set/no
 
 ### Description:
 
-Reports what was done with the [device type file](DeviceManagerSettings#device-type-file) at startup. `devman/typefile/apply` restarts the device to apply a changed file (the reply is sent first).
+Reports what was done with the [device type file](DeviceManagerSettings#device-type-file) at startup, checks a file without applying it, and applies a file (by restarting - the reply is sent first).
+
+| Request | Does |
+|-|-|
+| `devman/typefile` | Status. `entries=1` adds `entries`: what happened to each entry of the file at startup |
+| `devman/typefile/check?file=<path>` | What the file would do at the next startup, entry by entry, without changing anything (default `file`: the device type file). The file is applied to a scratch table holding what the device's table holds before its type file is loaded - the compiled records, records registered by code, protected types and the same limits - so the result is what a restart would give |
+| `devman/typefile/apply` | Restart to apply the device type file |
+| `devman/typefile/apply?file=<path>` | Check the file first; if nothing in it is rejected, it becomes the device type file (it is moved to the device type file's path) and the device restarts. Otherwise nothing changes, and the response is `rslt` `fail`, `error` `failCheck`, with the check's fields |
+
+**Uploading a new file safely:** upload it under another name (e.g. `/local/devlib.new.json` with `fileupload`), `devman/typefile/check?file=/local/devlib.new.json` to see what it does, then `devman/typefile/apply?file=/local/devlib.new.json`, and after the restart `devman/typefile` (its `crc` is the uploaded file's). A file with an error never replaces the one in use.
 
 ### Example Requests:
 
 ```
 /devman/typefile
+/devman/typefile?entries=1
+/devman/typefile/check?file=/local/devlib.new.json
+/devman/typefile/apply?file=/local/devlib.new.json
 /devman/typefile/apply
 ```
 
@@ -651,6 +663,18 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
 | `records`, `maxRecords`, `bytes`, `maxBytes` | Extended records in use (from the file and static devices) and their limits |
 | `identReady` | Devices are being identified (the file has been loaded, or its timeout has passed) |
 | `restartRequired` | The file on disk differs from the one loaded at startup (or the device has changed it): `devman/typefile/apply` (a restart) is needed to apply it. A client making several changes can restart once, when it chooses |
+| `entries` | (`entries=1`, and in a check) One per entry of the file: `key`, `outcome` (`added`, `replaced`, `unchanged`, `disabled` or `rejected`), `error` (why it was rejected), `warnings`, and `noDecoder: true` for a record with data but no on-device decoder - a new record, or an override whose response layout differs from the compiled record's. raftjs and the WebUI decode such a record; DataLogger, RaftROS and named values don't |
+
+### Check response
+
+```json
+{"req":"/devman/typefile/check?file=/local/devlib.new.json","file":"/local/devlib.new.json","bytes":1166,"crc":"20da",
+ "valid":true,"added":1,"replaced":1,"unchanged":0,"disabled":1,"rejected":0,"warnings":0,"firstError":"","firstWarning":"",
+ "entries":[{"key":"Gadget","outcome":"added","noDecoder":true},{"key":"MPU6050","outcome":"replaced"},{"key":"TrillRing","outcome":"disabled"}],
+ "rslt":"ok"}
+```
+
+`valid` is true when the file is a device type file and nothing in it is rejected. `failFileNotFound` or `failFileTooBigOrUnreadable` if the file can't be read.
 
 ### Error Responses:
 
