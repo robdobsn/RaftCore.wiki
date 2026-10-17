@@ -176,7 +176,8 @@ This is the pattern used by the Trill touch sensors.
 - A pause of 10 ms or more after a detection or initialisation step doesn't hold up the bus: the element's identification resumes when the pause is over, and the device's address is barred meanwhile (other devices are scanned and polled as usual)
 - Once identified, a device keeps its type until it goes offline (three consecutive failed polls). If a poll fails and a later one succeeds, the failure count is reset and the device is **re-verified**: its type's detection is run again; if it still matches it is re-initialised, otherwise it is identified again (and may get another type). Records identified by a hook (`probeOnly`) and records whose detection has a long pause aren't re-verified
 - Identity changes are reported to device status listeners (`DeviceManager::registerForDeviceStatusChange`) in `BusAddrStatus::identEvent`: `Identified`, `TypeChanged` (re-identified as another type while online) or `Lost` (no longer identified, or gone offline), with `prevDeviceTypeIndex`. `isNewlyIdentified` is also set for `Identified` and `TypeChanged`. A listener that caches anything derived from the type (a decoder, a topic) must rebuild it on `TypeChanged` and drop it on `Lost`
-- Settings made with [`devman/devconfig`](DeviceManagerRESTAPI#5-devmandevconfig) are applied again when the device is identified (or re-verified) again as the same type - after a re-identification, or after it has gone offline and come back. They are forgotten when it is identified as another type
+- Settings made with [`devman/devconfig`](DeviceManagerRESTAPI#5-devmandevconfig) are applied again when the device is identified (or re-verified) again as the same type - after a re-identification, or after it has gone offline and come back. They are forgotten when it is identified as another type. With `save=1` they are also kept over a restart
+- Devices can be identified again on request ([`devman/reident`](DeviceManagerRESTAPI#12-devmanreident)) - all, those not identified, one device or the devices of a type - and changing a type's policy ([`devman/typepolicy`](DeviceManagerRESTAPI#13-devmantypepolicy)) identifies the devices it affects again. An identified device keeps its type, and is polled, until a different result is known
 
 ## Device Initialization
 
@@ -492,7 +493,9 @@ The REST API endpoint `devman/devconfig` can be used to configure polling parame
 GET /devman/devconfig?deviceid=1_6a&busHz=400000&busHzSlots=4,5,6
 ```
 
-See [DeviceManager REST API](DeviceManagerRESTAPI#5-devmandevconfig) for details.
+See [DeviceManager REST API](DeviceManagerRESTAPI#5-devmandevconfig) for details. Add `save=1` to keep the settings over a restart.
+
+Polling of one device can be stopped and resumed with [`devman/devenable`](DeviceManagerRESTAPI#17-devmandevenable) (`poll=0` / `poll=1`): the device stays identified and can still be sent commands, but isn't polled and publishes no data. The setting is kept while the device is offline. [`devman/reinit`](DeviceManagerRESTAPI#16-devmanreinit) runs a device's initialisation again (e.g. after it has been reset by other means).
 
 ### Partial Polling
 
@@ -673,6 +676,11 @@ Consider these factors when setting poll intervals:
 - **PSRAM Support**: Large datasets moved to external RAM
 
 ## Debugging
+
+Without rebuilding the firmware:
+- [`devman/identinfo?deviceid=<id>`](DeviceManagerRESTAPI#15-devmanidentinfo) shows how a device is being identified: its state (`pending`, `identified`, `deferred`, `noMatch`, `busError`, `initFailed`), attempts, the time to the next attempt and the candidate types in the order they are tried
+- [`devman/busstatus`](DeviceManagerRESTAPI#19-devmanbusstatus) gives identification timing, poll timing per device (interval statistics and missed polls), poll integrity and scan statistics
+- [`devman/types`](DeviceManagerRESTAPI#14-devmantypes) lists the device type table with each type's source and policy
 
 ### Detection Issues
 

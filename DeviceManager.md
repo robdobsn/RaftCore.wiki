@@ -15,7 +15,7 @@ The `DeviceManager` SysMod is responsible for managing devices and buses. It set
 ## Lifecycle and runtime behavior
 
 - **setup()**: Initializes buses from the `Buses` configuration section and instantiates configured devices from the `Devices` list.
-- **postSetup()**: Registers data sources for publishing (`devjson`, `devbin`), calls `postSetup()` on each device, and registers device data/status callbacks.
+- **postSetup()**: Loads the [device type file](DeviceManagerSettings#device-type-file) and the [saved device settings](DeviceManagerSettings#saved-device-settings), registers data sources for publishing (`devjson`, `devbin`), calls `postSetup()` on each device, and registers device data/status callbacks. Buses start scanning straight away, but no device is identified until the type file has been loaded (or `typeFileTimeoutMs` has passed), so the file's records and disabled types apply from the first identification.
 - **loop()**: Services the bus system and then calls `loop()` on each online device.
 
 ## Device discovery and instantiation
@@ -33,12 +33,16 @@ DeviceManager relies on the DeviceFactory to create devices from the `class` fie
 
 If a device provides a type record, DeviceManager registers it with the device type records and assigns a type index. The type information is used by the REST API (`/devman/typeinfo`) and by published device data. Two static devices with the same `type` share one record if their records are identical; if they differ, the second device's record is rejected (an error is logged) and that device has no type index. The number and size of these records are limited by the [`typeTable` settings](DeviceManagerSettings#typetable).
 
-## Device names and roles
+## Device names, roles and display names
 
 DeviceManager maintains two per-device maps that are independent of the device type record:
 
 - **Name map** — associates a friendly name (e.g. `IMU1`, `FuelGauge`) with a `RaftDeviceID`. Names can be configured via the `name` field on a `Devices` entry, via a top-level `DeviceNames` map, or assigned at runtime through [`/devman/setname`](DeviceManagerRESTAPI#8-devmansetname).
 - **Role map** — associates a role string (default `normal`, or e.g. `system`) with a `RaftDeviceID`. Roles allow callers to distinguish system-infrastructure devices (fuel gauges, RTCs, chargers) from standard published measurement devices. Roles can be configured via the `role` field on a `Devices` entry or assigned at runtime through [`/devman/setrole`](DeviceManagerRESTAPI#9-devmansetrole). The current role is reported by per-device `/devman/typeinfo` requests and by [`/devman/listdevs`](DeviceManagerRESTAPI#10-devmanlistdevs).
+
+Names, roles, `devconfig` settings and stopped polling set over the REST API last until the next restart, or are kept over restarts with `save=1` (see [saved device settings](DeviceManagerSettings#saved-device-settings)). Saved settings are keyed by device ID.
+
+The **display name** is what to show for a device: its device name if it has one, otherwise its type display name (`devInfoJson.name`, or the device type key) and its device ID, e.g. `Accelerometer & Gyroscope 1_68`. `getDeviceDisplayName(deviceID)` returns it, and `devman/listdevs` and per-device `devman/typeinfo` report it as `displayName`. Consumers (clients, RaftROS, the data logger) should use it rather than forming their own.
 
 A `Devices` entry that omits the `class` field is treated as a **bus-tagging entry** — it does not instantiate a device but instead assigns a `name` and/or `role` to a bus-discovered device identified by its `bus`+`addr`. See [DeviceManager Settings](DeviceManagerSettings) for the full schema.
 
@@ -61,11 +65,12 @@ using RaftDeviceDataChangeCB = std::function<void(uint32_t deviceTypeIdx,
 
 The target device can be identified three ways:
 
-- **By device ID / address** — `RaftDeviceID`, or a device-id string such as `"I2CA_0x6a@0"` / `"1_6a"` (bus name or number, hex address, optional `@slot`).
+- **By device ID / address** — `RaftDeviceID`, or a device-id string such as `"I2CA_0x6a@3"` / `"1_6a"` (bus name or number, hex address, optional `@slot` for a multiplexer slot).
+- **By device name** — e.g. `"IMU1"` (a name set in the configuration or with `setDeviceName()`).
 - **By device type index** — `DeviceTypeIndexType`.
 - **By device type key** — e.g. `"LSM6DS"`.
 
-Registration is **deferred**: it is safe to call during `setup()` before the device has been identified — the request is stored and wired up when a matching device comes online (see the bus element status handling). The `const char*` overload accepts *either* a device-id string or a device type key (it first tries to resolve the string as a `bus_addr` identifier, then falls back to a type-name lookup), so callers targeting a specific bus address and callers targeting a type both work.
+Registration is **deferred**: it is safe to call during `setup()` before the device has been identified — the request is stored and wired up when a matching device comes online (see the bus element status handling). The `const char*` overload accepts *either* a device-id string or a device type key (it first tries to resolve the string as a `bus_addr` identifier, then as a device name, then as a device type key), so callers targeting a specific bus address and callers targeting a type both work.
 
 ```cpp
 // e.g. from a SysMod setup(), register for the accelerometer at I2CA 0x15
@@ -75,6 +80,22 @@ getSysManager()->getDeviceManager()->registerForDeviceData("I2CA_0x15@0",
     },
     50 /* min ms between reports */);
 ```
+
+## Managing device types and devices at runtime
+
+Every DeviceManager REST endpoint has a C++ equivalent, for SysMods that manage devices themselves:
+
+| C++ | REST | Notes |
+|-|-|-|
+| `requestReIdentify(BusReIdentRequest, busNum)` | `devman/reident` | Scopes: all, unidentified, one address, devices of a type, devices a type now outranks. An identified device keeps its type (and is polled) until a different result is known |
+| `setTypePolicy(deviceTypeKey, policy)` | `devman/typepolicy` | Enable or disable a type at runtime and identify the affected devices again. Not saved - the type file is |
+| `markTypeFileChanged()` | `devman/typefile` `restartRequired` | Call after changing the device type file, so clients know a restart (`devman/typefile/apply`) is needed |
+| `setDeviceName()`, `setDeviceRole()`, `getDeviceDisplayName()` | `devman/setname`, `setrole`, `listdevs` | |
+| bus `getBusDevicesIF()->requestReInit(address, doneFn)` | `devman/reinit` | Runs the init steps again on the bus task; devconfig settings are then applied again |
+| bus `getBusDevicesIF()->setDevicePollingEnabled(address, enabled)` | `devman/devenable` | The REST endpoint also keeps the setting while the device is offline |
+| bus `getBusDevicesIF()->getIdentInfoJson(address)` | `devman/identinfo` | |
+
+A change to the device type records themselves (added, replaced or removed records) is applied by a restart: edit the type file, call `markTypeFileChanged()`, and restart when convenient. A type's policy can be changed at once.
 
 ## Device Data Publishing
 

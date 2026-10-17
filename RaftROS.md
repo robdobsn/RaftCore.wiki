@@ -7,7 +7,7 @@
 ## What it provides
 
 - **A ROS 2 node** in `ros2 node list` / `node info`, named after the device by default (see [Node naming](#node-naming)).
-- **Auto-publishing:** each device `DeviceManager` brings online gets a topic `/raft/<slug>_<bus>_<addrHex>` with a standard message type, in SI units, with a QoS profile chosen by device class. Hot-plug withdraws and re-announces the topic.
+- **Auto-publishing:** each device `DeviceManager` brings online gets a topic `/raft/<slug>_<bus>_<addrHex>` with a standard message type, in SI units, with a QoS profile chosen by device class. Hot-plug withdraws and re-announces the topic. A device identified again as another type (e.g. after a [type policy change](DeviceManagerRESTAPI#13-devmantypepolicy)) is published again with the new type's topic and message type; one that is no longer identified is withdrawn until it is identified again.
 - **Subscriptions** to `std_msgs/String` topics.
 - **Services** (Zenoh build): `std_srvs` Trigger, SetBool and Empty servers, including deferred replies.
 - **Parameters** (Zenoh build): the six `rcl_interfaces` services, so `ros2 param list/get/set/describe/dump` work.
