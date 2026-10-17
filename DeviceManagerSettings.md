@@ -78,7 +78,7 @@ The file has the shape of `DeviceTypeRecords.json`, so a compiled record can be 
 - `deviceType`, if present, must equal the key. A protected type (see `expectType`) can't be overridden or disabled.
 - `devTypes: {}` is a valid file with no custom types.
 
-Each record is checked before it is added - its addresses (`0xHH` or `0xHH-0xHH`), identification fields, command strings (the grammar the firmware uses), the limits above, and that `devInfoJson.resp.b` equals the size the poll reads produce. A record that fails is rejected on its own; the rest of the file is applied, and the first error is reported by `devman/typefile`. A record with neither `addresses` nor `deviceTypeId` is added with a warning, as it can't be identified.
+Each record is checked before it is added - its addresses (`0xHH` or `0xHH-0xHH`), identification fields, command strings (the grammar the firmware uses), the limits above, and that `devInfoJson.resp.b` equals the size the poll reads produce. A record that fails is rejected on its own; the rest of the file is applied, and the first error is reported by `devman/typefile`. A record with neither `addresses` nor `deviceTypeId` is added with a warning, as it can't be identified. A record whose `deviceTypeId` is already used by a record with another key is rejected. A record with `pollInfo.ext` (data supplied by firmware code rather than by polling) is added with a warning unless the firmware has code that supplies that type's data (registered with `deviceTypeRecords.registerExtDataSource()`).
 
 ## Saved device settings
 
