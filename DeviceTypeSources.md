@@ -54,6 +54,10 @@ The records compiled into the firmware:
 - **The same key from two other sources** is an error, unless `include` names the source to use (e.g. `"raftcore:LSM6DS"`).
 - **Naming a source** in `include` (`"raftcore:LSM6DS"`) takes the record from that source even if a local folder has one too.
 
+### Board choices
+
+A record describes the device, and every board uses the same one. Choices for the board or product - the poll bus speed and the slots it applies to, the poll interval, samples kept, sample rate and scan priority - are set for the type in the SysType's DevMan [`typeSettings`](DeviceManagerSettings#typesettings), not by changing a copy of the record.
+
 ### Order
 
 Records are compiled in device type key order, whatever order they are listed in. At an address, records are tried in descending `identPriority`, then descending detection strength, then key order. So where the order between two records matters, give one of them an `identPriority`.
