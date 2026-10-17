@@ -113,6 +113,10 @@ DeviceManager supports various device types. Some devices have dedicated documen
 
 - [MotorControl Device](RaftMotorControlOverview) - Multi-axis motor control with REST API and JSON commands
 
+## Leaving DeviceManager out
+
+DeviceManager is part of every `RaftCoreApp` build unless the project sets `set(RAFT_DEVICE_MANAGER OFF)` in its `features.cmake` (see [SysTypes](SysTypes#leaving-out-devicemanager)). Without it `SysManager::getDeviceManager()` returns `nullptr`, so code that uses DeviceManager must check for that (RaftCore, RaftSysMods, RaftROS and the Robotical libraries already do - RaftROS then logs that auto-publishing is disabled).
+
 ## DeviceManager Settings
 When constructed normally (in RaftCoreApp for instance) the DeviceManager is configured using the contents of the SysTypes key `DevMan`. The settings available to configure DeviceManager are described in [Device Manager Settings](DeviceManagerSettings)
 

@@ -250,6 +250,16 @@ set(RAFT_COMPONENTS
 )
 ```
 
+#### Leaving out DeviceManager
+
+A project with no devices (no I2C or other buses, no static devices) can leave out [DeviceManager](DeviceManager) to save flash:
+
+```cmake
+set(RAFT_DEVICE_MANAGER OFF)
+```
+
+`DeviceManager` is then not created: `getDeviceManager()` returns `nullptr`, the `devman/*` endpoints and the `devjson`/`devbin` topics are absent, and the linker drops the device code. In a minimal `RaftCoreApp` project this saves about 109 KB of flash (1,007 KB to 898 KB on an ESP32-S3); in a project that also uses libraries referring to devices (e.g. RaftROS) the saving is smaller (61 KB on the RaftROS FeatherS3 example). The default is `ON`. The build warns if it is `OFF` while a device library (RaftI2C, RaftMotorControl) is in `RAFT_COMPONENTS`, as that library's devices won't be set up.
+
 ### FSImage (file system image)
 
 The FSImage folder contains file to place on the file system of the device (assuming there is one). If a WebUI is specified then files will be added to a temporary copy of this folder before flashing to the device.
