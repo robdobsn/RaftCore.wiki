@@ -362,8 +362,8 @@ Poll information is specified in the device type record's `pollInfo` field:
 | `c` | Command specs | Write/read sequences | `"0x01=r6"` |
 | `i` | Interval | Poll interval in **milliseconds** (see [Poll Interval Units](DeviceTypeRecordFormat#poll-interval-units)) | `"i": 100` (100 ms) |
 | `s` | Samples | Number of poll results to store | `"s": 10` |
-| `h` or `busHz` | Bus frequency | I2C bus speed in Hz for this device's polls (0 or absent = use default) | `"h": 400000` (400 kHz) |
-| `hSlots` or `busHzSlots` | Slot filter | JSON array of slot numbers (0–63) to which `h` applies (absent or empty = all slots) | `"hSlots": [4,5,6]` |
+
+The poll bus speed isn't part of the record: see [Dynamic Bus Speed](#dynamic-bus-speed).
 
 ### Poll Command Format
 
@@ -411,29 +411,11 @@ writeHex=readSpec
 - Interval: 1ms (the shortest interval expressible in `pollInfo.i`)
 - Store: 100 poll results (for burst data collection)
 
-**Polling with Custom Bus Speed:**
+**Polling with Custom Bus Speed:** the bus speed is a choice for the board, so it is set in the SysType's DevMan [`typeSettings`](DeviceManagerSettings#typesettings), not in the record:
 ```json
-"pollInfo": { "c": "0x22=r6&0x23=r6", "i": 5, "s": 20, "h": 400000 }
+"typeSettings": { "MyIMU": { "busHz": 400000, "busHzSlots": "4,5,6" } }
 ```
-- Command 1: Write 0x22, read 6 bytes
-- Command 2: Write 0x23, read 6 bytes
-- Interval: 5ms (200 Hz)
-- Store: 20 poll results
-- Bus speed: 400 kHz for this device's polls (restored to default after each poll)
-- Note: `h` can also be specified as `busHz`
-
-**Polling with Bus Speed on Specific Slots:**
-
-```json
-"pollInfo": { "c": "0x22=r6&0x23=r6", "i": 5, "s": 20, "h": 400000, "hSlots": [4, 5, 6] }
-```
-Or using verbose key names:
-```json
-"pollInfo": { "c": "0x22=r6&0x23=r6", "i": 5, "s": 20, "busHz": 400000, "busHzSlots": [4, 5, 6] }
-```
-- Same polling commands as above
-- Bus speed override only applies when the device is on slot 4, 5, or 6
-- Devices on other slots are polled at the default bus speed
+- Bus speed: 400 kHz for this type's polls (restored to the default after each poll), only on slots 4, 5 and 6 (leave out `busHzSlots` for every slot)
 - This is useful when different slots have different electrical characteristics (e.g. cable length, capacitance)
 - Slot numbers range from 0 to 63; the value is stored internally as a 64-bit bitmask
 
@@ -610,7 +592,7 @@ Ongoing Polling
 
 ### Dynamic Bus Speed
 
-The bus speed can be changed on a per-device basis for polling. When a device has a `busHz` value set (either in its device type record or via the REST API), the system will:
+The bus speed can be changed on a per-device basis for polling. When a device has a `busHz` value set (for its type in DevMan [`typeSettings`](DeviceManagerSettings#typesettings), or for the device via the REST API `devconfig`), the system will:
 
 1. Save the current bus frequency before the poll
 2. Switch the I2C bus to the specified frequency

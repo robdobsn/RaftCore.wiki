@@ -133,8 +133,9 @@ The `pollInfo` object describes how and when to read data from the device. It mu
 | `i` | number | Poll interval in **milliseconds** — see [Poll Interval Units](#poll-interval-units) |
 | `s` | number | Number of poll results to retain in the device's buffer. Each poll result may itself decode to several samples |
 | `crc` | object | Poll-response integrity checking — see [Poll Response Integrity](#poll-response-integrity) |
-| `busHz` | number | Override I2C bus speed (Hz) for this device's polls. 0 or absent = default. Compact alias: `h` |
-| `busHzSlots` | number[] | Restrict `busHz` override to specific multiplexer slot numbers (0–63). Absent or empty = all slots. Compact alias: `hSlots` |
+
+
+The poll bus speed is a choice for the board, not part of the record: set it with DevMan [`typeSettings`](DeviceManagerSettings#typesettings) (`busHz`, `busHzSlots`) or [`devconfig`](DeviceManagerRESTAPI#5-devmandevconfig). `pollInfo.busHz`, `h`, `busHzSlots` and `hSlots` are no longer used, and the build and the type file loader warn about a record that has them. `typeSettings` can also set the poll interval, samples kept, sample rate and scan priority for a board, in place of the record's defaults.
 
 ### Poll Interval Units
 

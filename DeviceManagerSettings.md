@@ -32,6 +32,32 @@ Limits for device type records added at runtime (extended records - e.g. the rec
 
 A record that would exceed either limit is not added: a static device whose record isn't added has no device type, and an error is logged. A static device whose record has the same key (`type`) as one already added but different content (for example a different data size) is also not added - give it a distinct `type`.
 
+## `typeSettings`
+
+Settings for device types that are choices for the board or product rather than properties of the device: the poll bus speed and the multiplexer slots it applies to, the poll interval, the samples kept, the sample rate and the scan priority. The device type record stays the same for every board.
+
+```json
+"typeSettings": {
+    "LSM6DS": { "busHz": 400000, "busHzSlots": "1,2,3,4,7" },
+    "VL6180": { "intervalUs": 50000, "scanPriority": "low" }
+}
+```
+
+| Setting | Meaning |
+|-|-|
+| `intervalUs` | Poll interval in microseconds (the record's `pollInfo.i` is the default) |
+| `numSamples` | Poll results kept (the record's `pollInfo.s` is the default) |
+| `busHz` | I2C bus speed for the device's polls (0 for the bus default) |
+| `busHzSlots` | The multiplexer slots `busHz` applies to, as `"1,2,3"` or `[1, 2, 3]` (empty for all) |
+| `sampleRateHz` | Sample rate, through the record's `_conf.rate` action (see [Device Type Record Format](DeviceTypeRecordFormat)) |
+| `scanPriority` | `high`, `medium`, `low` or `none`, in place of the record's `scanPriority` (the scanner's priority lists). `low` and `none` both put the address in the last list |
+
+- The first five are the settings [`devman/devconfig`](DeviceManagerRESTAPI#5-devmandevconfig) takes. They are applied when a device of the type is identified (and again when it is re-identified or re-initialised). A device's own settings - [saved](#saved-device-settings) or set with `devconfig` while running - override them.
+- Each level overrides the one before: the record's defaults; `typeSettings`; the device's saved settings; `devconfig` while running.
+- Settings apply just after identification, so the first polls may run with the record's defaults. Initialisation runs at the bus's default speed.
+- Unknown setting names and invalid values are logged at startup and ignored. A key that isn't a device type in the build is logged at the information level. Names starting with `_` (e.g. `"_notes"`) are ignored.
+- The poll bus speed is set only here (or with `devconfig`). Records no longer take `pollInfo.busHz` or `busHzSlots`, and the build warns if one does.
+
 ## `typePolicy`
 
 Sets whether device type records are used for identification, by device type key. Only identification is affected: `typeinfo`, decoding and subscriptions are the same whatever the policy.
@@ -46,7 +72,7 @@ Sets whether device type records are used for identification, by device type key
 "typePolicy": { "VCNL4040": "disabled", "AS5600": "disabledClaim" }
 ```
 
-A protected type (see `expectType`) can't be disabled. A policy set here applies from startup. It can also be changed at runtime with [`devman/typepolicy`](DeviceManagerRESTAPI#13-devmantypepolicy) (not saved), which identifies the devices it affects again. A compiled catalogue can also set a record's initial policy with `"disable": true` or `"disable": "claim"` - see [Device Type Record Format](DeviceTypeRecordFormat).
+A protected type (see `expectType`) can't be disabled. A policy set here applies from startup. It can also be changed at runtime with [`devman/typepolicy`](DeviceManagerRESTAPI#13-devmantypepolicy) (not saved), which identifies the devices it affects again. A compiled catalogue can also set a record's initial policy with `"disable": true` or `"disable": "claim"` - see [Device Type Record Format](DeviceTypeRecordFormat) - and [`DeviceTypeSources.json`](DeviceTypeSources) can set it for the build (`builtin.policy`). Use the build selection for "this product never has it", and `typePolicy` for a board that can be reconfigured.
 
 ## Device type file
 
