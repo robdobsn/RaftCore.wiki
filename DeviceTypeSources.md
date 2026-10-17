@@ -38,8 +38,7 @@ Each source is named, and the name is used in `include`:
 |-|-|
 | `{ "builtin": true }` | RaftCore's records, at the RaftCore version the build uses |
 | `{ "path": "devtypes" }` | A folder of record files, a single record file (`devtypes/MySensor.json`), or a catalogue file (`{"devTypes": {...}}`). The path is relative to the `DeviceTypeSources.json` that names it |
-
-Records from git repos (pinned to a tag or commit) are planned.
+| `{ "git": "<url>", "ref": "<ref>", "path": "records" }` | Records in a git repo - see [Git sources](#git-sources) |
 
 ### `builtin`
 
@@ -61,6 +60,29 @@ Records are compiled in device type key order, whatever order they are listed in
 
 `DEV_TYPE_JSON_FILES` and `DevTypes.json` records still come after the selected records, in their files' order, and replace selected records with the same key, as before. With a `DeviceTypeSources.json`, select RaftCore's records there rather than with `/devtypes/...` in `DEV_TYPE_JSON_FILES` (the build stops if both are used).
 
+## Git sources
+
+```json
+"sources": {
+    "acme":   { "git": "https://github.com/acme/raft-devtypes.git", "ref": "v1.2.0" },
+    "widget": { "git": "git@github.com:bob/widget-fw.git", "ref": "3f2a9c1e7b0d...", "path": "devtypes/Widget.json" }
+}
+```
+
+- **`ref`**: a tag, a branch, or a commit given as its full 40-character hash.
+- **`path`**: a folder of record files or one record file in the repo. The default is `records`.
+- **Fetching:** the source is fetched shallowly with only `path` checked out, into `build/<SysType>/raft/devtypes/`. A commit already fetched isn't fetched again, so builds work offline once the cache is filled.
+- **The lock file**, `systypes/<SysType>/DeviceTypeSources.lock`, records the commit each source's `ref` resolved to, and the SHA-256 of each record used. Commit it with the project.
+  - While a source's `git` and `ref` are unchanged, the build uses the locked commit, so a moved tag or a new commit on a branch doesn't change a build.
+  - A new or changed source is resolved and the lock updated, with a build message.
+  - To take new commits, run `python3 RaftCore/scripts/AssembleDeviceTypes.py ... --update`; the raft CLI will have a command for this.
+  - A cached record that doesn't match the lock is an error.
+- **Local copy:** a folder (or link) `raftdevtypes/<source>` at the project root replaces that git source, for editing records against a real build before committing them. A broken link is an error. Adding or removing one re-runs the selection.
+- **Source manifest:** a repo may have `raftdevtypes.json` at its root, `{"name": "acme", "formatVersion": 1, "minRaftCore": "1.60.0"}`. A format this RaftCore doesn't know, or a `minRaftCore` newer than the build's, is an error with a clear message.
+- **Decode code:** a record's decode code (`resp.c`) is compiled into the firmware. A record from a git source whose code uses anything outside the [decode language](DeviceTypeRecordFormat#pseudocode-language) (function calls, other names, other characters) is rejected.
+- **Same key in two sources:** a key that a git source and RaftCore (or two git sources) both have must be named in `include`, e.g. `"acme:LSM6DS"`.
+- **Credentials:** builds use the git on the build machine, with its credentials. A `git@github.com:` URL needs an SSH key that the build can use. In the Docker build container that means mounting the key, so a public `https://` URL is simplest.
+
 ## Build
 
 The selection is resolved when the build is configured:
@@ -73,7 +95,9 @@ The build writes:
 | File | Contents |
 |-|-|
 | `build/<SysType>/raft/DeviceTypeRecords.json` | The selected records, as one catalogue file (what the generator reads) |
-| `build/<SysType>/raft/DeviceTypeSources.manifest.json` | For each record, its source, file and SHA-256 |
+| `build/<SysType>/raft/DeviceTypeSources.manifest.json` | For each record, its source, file, SHA-256, and for a git source the commit |
+| `systypes/<SysType>/DeviceTypeSources.lock` | The commits git sources are pinned to (commit it) |
+| `build/<SysType>/raft/devtypes/` | Fetched git sources, by commit |
 
 To check a selection without a full build:
 
@@ -89,6 +113,5 @@ python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore \
 
 See [`devdocs/device-type-record-management-plan.md`](https://github.com/robdobsn/RaftCore/blob/main/devdocs/device-type-record-management-plan.md) for the whole design, including:
 
-- git sources with a lock file;
 - runtime type files built from the same selection (a `typeFile` section) and uploaded with the raft CLI;
 - builds with no compiled records.

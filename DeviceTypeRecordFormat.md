@@ -466,6 +466,8 @@ The pseudocode is a simplified C-like language:
 | `if(cond){...}` | Conditional |
 | Standard C operators | `<<`, `>>`, `&`, `|`, `%`, `+`, `-`, `*`, `<`, `>`, `<=`, `>=`, `==`, `!=` |
 
+The code is translated to C++ and compiled into the firmware, so it may use only these: `buf`, `out.<attribute>` (an attribute of the record), variables it declares (`int`, `float` or an integer type name such as `uint16_t`, also usable as a cast), `if`/`else`/`while`/`next`/`return`, numbers and operators. Function calls, other names and characters outside the language are reported by the build (`DECODE CODE WARNING`). A record from a [git source](DeviceTypeSources#git-sources) with such code is rejected.
+
 ### Example: MAX30101 FIFO
 
 ```json
