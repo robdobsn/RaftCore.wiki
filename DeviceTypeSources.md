@@ -19,7 +19,7 @@ Put it in `systypes/Common/` and/or `systypes/<SysType>/`. The SysType's file ad
 ```json
 {
     "sources": {
-        "raftcore": { "builtin": true },
+        "raftcore": { "bundled": true },
         "local": { "path": "devtypes" }
     },
     "builtin": {
@@ -36,7 +36,7 @@ Each source is named, and the name is used in `include`:
 
 | Source | Means |
 |-|-|
-| `{ "builtin": true }` | RaftCore's records, at the RaftCore version the build uses |
+| `{ "bundled": true }` | RaftCore's records, at the RaftCore version the build uses (`"builtin": true`, its earlier name, still works) |
 | `{ "path": "devtypes" }` | A folder of record files, a single record file (`devtypes/MySensor.json`), or a catalogue file (`{"devTypes": {...}}`). The path is relative to the `DeviceTypeSources.json` that names it |
 | `{ "git": "<url>", "ref": "<ref>", "path": "records" }` | Records in a git repo - see [Git sources](#git-sources) |
 
@@ -134,13 +134,29 @@ python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore --select sys
 - The file is minified, without `_notes`, within the 64 KB limit (`--max-bytes`).
 - Each record is reported as **new**, an **override** of a compiled record, or **unchanged** - identical to the compiled record, so left out of the file. Policies are reported as **policy**.
 - Records with data but no on-device decoder are listed. These are new records, and overrides whose response layout differs from the compiled record's. raftjs and the WebUI decode them; DataLogger CSV, RaftROS and named values don't.
-- The compiled records are those of the `builtin` selection of the same files, unless `--compiled` gives a catalogue file. For a project that adds records with `DEV_TYPE_JSON_FILES` or `DevTypes.json`, use `--compiled` with the build's assembled records.
+- The compiled records are those of the `builtin` selection of the same files, unless `--compiled` gives a catalogue file. For a project that adds records with `DEV_TYPE_JSON_FILES` or `DevTypes.json`, use `--compiled build/<SysType>/raft/DeviceTypeRecords.compiled.json`: the build writes every record it compiles there.
+
+### In the file system image
+
+With `"fsImage": true` in `typeFile`, the build also puts the type file in the SysType's file system image, so flashing the board (`raft flash`, without `--no-fs`) installs it and the device applies it at its first boot:
+
+```json
+"typeFile": {
+    "include": ["local:Gadget"],
+    "fsImage": true
+}
+```
+
+- It is built against every record the build compiles (the selection, `DEV_TYPE_JSON_FILES` and `DevTypes.json`).
+- It goes where the device loads it from: DevMan `typeFile` in SysTypes.json (default `/local/devlib.json`), which must be on `/local/`. DevMan `typeFileLimits.maxFileBytes` is the size limit.
+- A file at the same path in the SysType's FSImage folder is replaced, with a build warning. The SysType needs a file system image (`FS_TYPE` and `FS_IMAGE_PATH` in `features.cmake`).
+- Only a full flash writes it: an OTA update, or `raft flash --no-fs`, leaves the device's file as it is. And flashing the file system image replaces a type file pushed or saved on the device since.
 
 Then upload it as `/local/devlib.new.json`, check it on the device (`devman/typefile/check?file=/local/devlib.new.json` - the device's own rules decide) and apply it (`devman/typefile/apply?file=/local/devlib.new.json`). `raft devtypes push` does these steps.
 
 ## raft CLI
 
-`raft devtypes` (alias `raft dt`) works on a project's selection files (`-s <SysType>`), or on one `DeviceTypeSources.json` with `--config <file>`. It runs `scripts/DeviceTypesTool.py` from the project's RaftCore (`raftdevlibs/RaftCore`, the build's copy, or `--raftcore`), so the rules are those of the firmware being built.
+`raft devtypes` (alias `raft dt`) works on a project's selection files (`-s <SysType>`), or on one `DeviceTypeSources.json` with `--config <file>`. It runs `scripts/DeviceTypesTool.py` from the project's RaftCore (`raftdevlibs/RaftCore`, the build's copy, or `--raftcore`), so the rules are those of the firmware being built. Once the project has been built, type files are built against the records that build compiled (`build/<SysType>/raft/DeviceTypeRecords.compiled.json` - the firmware the device runs); before that, against the `builtin` selection.
 
 | Command | Does |
 |-|-|
