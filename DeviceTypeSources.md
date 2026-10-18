@@ -79,7 +79,7 @@ Records are compiled in device type key order, whatever order they are listed in
 - **The lock file**, `systypes/<SysType>/DeviceTypeSources.lock`, records the commit each source's `ref` resolved to, and the SHA-256 of each record used. Commit it with the project.
   - While a source's `git` and `ref` are unchanged, the build uses the locked commit, so a moved tag or a new commit on a branch doesn't change a build.
   - A new or changed source is resolved and the lock updated, with a build message.
-  - To take new commits, run `python3 RaftCore/scripts/AssembleDeviceTypes.py ... --update`; the raft CLI will have a command for this.
+  - To take new commits, run `raft devtypes update` (or `python3 RaftCore/scripts/AssembleDeviceTypes.py ... --update`).
   - A cached record that doesn't match the lock is an error.
 - **Local copy:** a folder (or link) `raftdevtypes/<source>` at the project root replaces that git source, for editing records against a real build before committing them. A broken link is an error. Adding or removing one re-runs the selection.
 - **Source manifest:** a repo may have `raftdevtypes.json` at its root, `{"name": "acme", "formatVersion": 1, "minRaftCore": "1.60.0"}`. A format this RaftCore doesn't know, or a `minRaftCore` newer than the build's, is an error with a clear message.
@@ -124,7 +124,7 @@ The `typeFile` section of `DeviceTypeSources.json` selects records for a [device
 }
 ```
 
-It takes the same `include`, `exclude` and `policy` as `builtin`. A `policy` for a type that isn't in the file applies to the compiled record (`disabled` or `disabledClaim` - a type file can't enable a compiled type). To build the file:
+It takes the same `include`, `exclude` and `policy` as `builtin`, but includes nothing unless it says so. A `policy` for a type that isn't in the file applies to the compiled record (`disabled` or `disabledClaim` - a type file can't enable a compiled type). To build the file:
 
 ```sh
 python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore --select systypes/Main/DeviceTypeSources.json \
@@ -136,11 +136,31 @@ python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore --select sys
 - Records with data but no on-device decoder are listed. These are new records, and overrides whose response layout differs from the compiled record's. raftjs and the WebUI decode them; DataLogger CSV, RaftROS and named values don't.
 - The compiled records are those of the `builtin` selection of the same files, unless `--compiled` gives a catalogue file. For a project that adds records with `DEV_TYPE_JSON_FILES` or `DevTypes.json`, use `--compiled` with the build's assembled records.
 
-Then upload it as `/local/devlib.new.json`, check it on the device (`devman/typefile/check?file=/local/devlib.new.json` - the device's own rules decide) and apply it (`devman/typefile/apply?file=/local/devlib.new.json`). The raft CLI will do these steps.
+Then upload it as `/local/devlib.new.json`, check it on the device (`devman/typefile/check?file=/local/devlib.new.json` - the device's own rules decide) and apply it (`devman/typefile/apply?file=/local/devlib.new.json`). `raft devtypes push` does these steps.
+
+## raft CLI
+
+`raft devtypes` (alias `raft dt`) works on a project's selection files (`-s <SysType>`), or on one `DeviceTypeSources.json` with `--config <file>`. It runs `scripts/DeviceTypesTool.py` from the project's RaftCore (`raftdevlibs/RaftCore`, the build's copy, or `--raftcore`), so the rules are those of the firmware being built.
+
+| Command | Does |
+|-|-|
+| `list` | The records for `builtin` and `typeFile`, with source, commit, policy, and for the type file new / override / unchanged / policy and records with no on-device decoder |
+| `init` | Create the SysType's `DeviceTypeSources.json` (Common's with `--common`) selecting `raftcore:*` |
+| `add <pattern>...` | Add to `builtin.include` (`--typefile`: `typeFile.include`). A pattern that doesn't resolve isn't added |
+| `remove <pattern>...` | Remove from `include`; a record selected by a wildcard is added to `exclude` |
+| `new <key> [--source <name>] [--address 0xHH]` | A new record file in a path source, with the fields to fill in |
+| `check` | The generator's checks on the compiled selection, and grammar and decode code checks on type file records |
+| `update` | Resolve git sources' refs again and update the lock file |
+| `diff [<key>]` | Local copies against the records they replace, and type file overrides against the compiled record |
+| `typefile` | Build the type file (`build/<SysType>/raft/devlib.json`, or `--out`), reporting size, CRC and kinds |
+| `push <ip>` | Build the type file, upload it as `devlib.new.json`, show the device's check, ask, apply, wait for the restart and confirm the device loaded it. `--dry-run` stops after the check; `--yes` doesn't ask; warns if the device's file was changed since the last push from the project |
+| `pull <ip>` | Download the device's type file and list the records that differ from the project's |
+| `status <ip>` | What the device loaded at startup (per entry), its limits, and whether it is the project's file |
+
+Device commands use HTTP (`-p <port>`). The same steps are available from raftjs (`checkTypeFile`, `applyTypeFile`, `getTypeFileStatus`).
 
 ## Plan
 
 See [`devdocs/device-type-record-management-plan.md`](https://github.com/robdobsn/RaftCore/blob/main/devdocs/device-type-record-management-plan.md) for the whole design, including:
 
-- uploading runtime type files with the raft CLI;
 - builds with no compiled records.

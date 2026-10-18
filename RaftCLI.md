@@ -45,6 +45,7 @@ python3 -m pip install esptool
 | `raft ota <ip>` | `raft o` | Over-the-air firmware update |
 | `raft ports` | `raft p` | List serial ports |
 | `raft esptool <args>` | `raft e` | Run esptool directly |
+| `raft devtypes` | `raft dt` | Manage device type records: the selection, checks, and device type files on a running device - see [Selecting Device Types](DeviceTypeSources#raft-cli) |
 | `raft libs` | `raft l` | Fetch Raft libraries into `raftdevlibs/` for local development |
 
 Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysType>` to select a specific SysType.
