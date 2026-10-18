@@ -523,6 +523,7 @@ The `actions` array defines commands that can be sent to the device. Each action
 | **Type** | `t` | string | no | Encoding type (same Python struct codes as attributes). Multi-byte types like `"BBBB"` for 4-byte payloads. Omitted for simple write-only commands |
 | **Write prefix** | `w` | string | yes* | Hex bytes prepended to the encoded value and sent as an I2C write. E.g. `"0001"` writes to register 0x00 sub-register 0x01 |
 | **Write zero suffix** | `wz` | string | no | Hex bytes appended after the encoded value |
+| **Check bytes** | `crc` | string | no | `"crc8w"`: a Sensirion CRC-8 (polynomial 0x31, initial value 0xFF) after each 2-byte word of the encoded value, as Sensirion sensors require for command arguments. The value must be whole words. Needs raftjs with action CRC support |
 | **Range** | `r` | number[] | no | Valid value range `[min, max]` |
 | **Default** | `d` | number | no | Default value |
 | **Multiplier** | `mul` | number | no | Multiply the input value by this before encoding |
@@ -543,6 +544,7 @@ For a numeric action, the value sent to the device is computed as:
 ```
 encoded_value = (input_value - sub) * mul
 i2c_write = w + encode(encoded_value, t) + wz
+                                   # with crc8w: each 2-byte word of encode(...) followed by its CRC
 ```
 
 The entire hex string is sent via the `cmdraw` REST API as an I2C write to the device's bus and address.
