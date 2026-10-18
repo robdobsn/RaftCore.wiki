@@ -22,6 +22,7 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 | `addresses` | string | yes | I2C address(es) where this device can appear. Formats: single `"0x6a"`, list `"0x1d,0x53"`, range `"0x10-0x18"` |
 | `detectionValues` | string | yes | Detection (identification) sequence — see [Detection Values](#detection-values) |
 | `initValues` | string | yes | Initialisation write sequence — see [Init Values](#init-values) |
+| `initCode` | object | no | Code computing values written by `initValues` from bytes it read (e.g. a calibration-dependent setting) — see [Computed init values](#computed-init-values-initcode) |
 | `pollInfo` | object | yes | Polling configuration — see [Poll Info](#poll-info) |
 | `scanPriority` | string or number | no | `"high"`, `"medium"` or `"low"` (or `1`, `2`, `3`). `"high"` puts the **first** address in the fast-scan list and any other addresses in the medium list. Omit for normal (lowest) priority |
 | `probeOnly` (or `excludeFromAddrMap`) | bool | no | `true` keeps the record out of the address → type map, the reserved addresses and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
@@ -86,7 +87,7 @@ The `initValues` string is a `&`-separated list of I2C write (and optional read/
 | Pattern | Meaning | Example |
 |---------|---------|---------|
 | `regDataHex=` | Write hex bytes (register + data) | `0x1048` writes 0x48 to register 0x10 |
-| `regDataHex=rN` | Write, then read N bytes (the data read is discarded) | `0x00=r1` clears interrupt by reading |
+| `regDataHex=rN` | Write, then read N bytes (discarded, unless the record has [`initCode`](#computed-init-values-initcode), which uses them) | `0x00=r1` clears interrupt by reading |
 | `regDataHex=pNNN` | Write, then pause NNN milliseconds | `0x1080=p100` |
 | `=pNNN` | Pause NNN milliseconds | `=p250` |
 | `;` or `&` separator | Separates operations | `0x2d0c=;0x310a=` |
@@ -94,6 +95,26 @@ The `initValues` string is a `&`-separated list of I2C write (and optional read/
 Each operation is split at its **first** `=`: the bytes to write go before it, and only a read (`rN`) and/or pause (`pNNN`) may follow it. Data written after the `=` is not sent — `0x10=0x60` writes only `0x10` (to write both, use `0x1060`); the build reports this as `InitValueNotWritten`. A `0b…` value after the `=` is a number of bytes to read, not data (`InitBinaryIsReadCount`). Write a pause as `=pNNN`; a bare `pNNN` (no `=`) is also a pause (it used to be sent as data bytes) and is reported as `BarePause`.
 
 Operations are executed in order. During a pause the bus task waits for the specified duration, so the bus is not accessed. The results of init operations are not checked.
+
+### Computed init values (`initCode`)
+
+Some devices need a setting that is **calculated from values read from that device**, usually its factory calibration. The BME680 and BME690 are examples: the gas heater set-point (`res_heat_0`) depends on each unit's calibration. A record does this with value slots and `initCode`:
+
+```json
+"initValues": "0xe0b6=p10&0xeb=r4&0x00=r3&0x7201&0x5a{heat}&0x7110",
+"initCode": {
+    "n": "bme680_heater",
+    "c": "int g2=buf[0]|(buf[1]<<8);if(g2>32767){g2=g2-65536;} ... init.heat=3.4*(v5*(4.0/(4.0+rhr))*(1.0/(1.0+rhv*0.002))-25.0);"
+}
+```
+
+- **Value slots:** `{name}` in an init step's write bytes is one byte written with a computed value: `0x5a{heat}` writes register 0x5A. A slot must be on a byte boundary, and the name is a letter or `_` followed by letters, digits or `_`. Slots are only allowed in `initValues` (`BadPlaceholder` otherwise).
+- **`initCode`:** `c` is written in the [pseudocode language](#pseudocode-language) of custom decode. `buf` holds the bytes the init steps before the first slot read (`rN`), in order; here `0xeb=r4` then `0x00=r3` give 7 bytes. The code assigns `init.<name>` for each slot. A value is written as one byte, limited to 0-255; a fractional value is truncated.
+- **When:** the values are computed once, before the first step with a slot. If they can't be computed (for example a read step was NACKed, so too few bytes were read), init fails and identification is tried again later.
+- **Build:** the generator compiles `initCode` into the firmware with the record. A slot with no `initCode`, or a slot whose value `initCode` doesn't assign, stops the build. `initCode` without slots gives a warning.
+- **Device type files:** init code must be compiled in. A type file record may use slots only when it overrides a compiled record of the same key whose `initCode` computes them; the override then uses the firmware's code. `initCode` in a type file isn't used. Otherwise the record is rejected.
+
+See [`devdocs/computed-init-values.md`](https://github.com/robdobsn/RaftCore/blob/main/devdocs/computed-init-values.md).
 
 ---
 
@@ -112,6 +133,7 @@ Operations are executed in order. During a pause the bus task waits for the spec
 | `ReadExprNotAllowed` | error | `r{…}` outside a poll string |
 | `CrcLength` | error | `:crc8w` on a check whose length isn't a multiple of 3 |
 | `BadPause` | error | A pause over 65535 ms |
+| `BadPlaceholder` | error | A `{name}` value slot outside `initValues`, unclosed, unnamed or not on a byte boundary - see [Computed init values](#computed-init-values-initcode) |
 | `OddHex` | warning | An odd number of hex digits (the last digit is lost; its byte is 0) |
 | `BarePause` | warning | `pNN` without `=` (now a pause) |
 | `InitValueNotWritten` | warning | An init value `0x…` (not written) |
