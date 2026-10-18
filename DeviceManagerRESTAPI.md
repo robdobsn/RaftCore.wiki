@@ -24,7 +24,7 @@ Per-device lookup is preferred when the caller wants instance-specific metadata 
 
 | GET Parameter | Type   | Required | Description                                          |
 |-|-|-|-|
-| `deviceTypeKey` or `deviceTypeIndex` (or `type`) | string | Type-lookup mode | The device type (see [Naming a device type](#naming-a-device-type)), e.g. `deviceTypeKey=LSM6DS` or `deviceTypeIndex=5`. |
+| `deviceTypeKey` or `deviceTypeIndex` (or `type`) | string | Type-lookup mode | The device type (see [Naming a device type](#naming-a-device-type)), e.g. `deviceTypeKey=LSM6DS3` or `deviceTypeIndex=5`. |
 | `deviceid` | string | Per-device mode  | Canonical device identifier `<busNum>_<hexAddr>` (e.g. `1_6a`). For a static device the bus number is `0`. |
 | `bus`      | string | Per-device mode  | Bus name (e.g. `I2CA`) or bus number — used together with `addr`. |
 | `addr`     | string | Per-device mode  | Device address as plain hex without `0x` prefix (e.g. `6a`). |
@@ -32,19 +32,19 @@ Per-device lookup is preferred when the caller wants instance-specific metadata 
 
 Per-device mode also returns `displayName` (see `devman/listdevs`).
 
-> Note: A request with only `bus` (no `addr`) is treated as legacy type lookup mode (e.g. `?bus=I2CA&type=LSM6DS`) for backward compatibility.
+> Note: A request with only `bus` (no `addr`) is treated as legacy type lookup mode (e.g. `?bus=I2CA&type=LSM6DS3`) for backward compatibility.
 
 ### Example Requests:
 
 ```
 # Type lookup by device type key
-/devman/typeinfo?deviceTypeKey=LSM6DS
+/devman/typeinfo?deviceTypeKey=LSM6DS3
 
 # Type lookup by device type index
 /devman/typeinfo?deviceTypeIndex=5
 
 # The older form (key or index)
-/devman/typeinfo?type=LSM6DS
+/devman/typeinfo?type=LSM6DS3
 
 # Per-device lookup (canonical id)
 /devman/typeinfo?deviceid=1_6a
@@ -56,13 +56,13 @@ Per-device mode also returns `displayName` (see `devman/listdevs`).
 ### Example Success Response (type-lookup mode):
 ```json
 {
-    "req": "/devman/typeinfo?type=LSM6DS",
-    "deviceTypeKey": "LSM6DS",
+    "req": "/devman/typeinfo?type=LSM6DS3",
+    "deviceTypeKey": "LSM6DS3",
     "devinfo": {
-        "name": "LSM6DS",
+        "name": "LSM6DS3",
         "desc": "6-Axis IMU",
         "manu": "ST",
-        "type": "LSM6DS",
+        "type": "LSM6DS3",
         "resp": {
             "b": 12,
             "a": [
@@ -164,7 +164,7 @@ Other failure reasons:
 ### The device type key
 
 Both modes return `deviceTypeKey`: the device type key of the record (the key of the record in `devTypes`,
-e.g. `LSM6DS`), which identifies the record. Use it rather than `devinfo.type`, which is a copy that can differ
+e.g. `LSM6DS3`), which identifies the record. Use it rather than `devinfo.type`, which is a copy that can differ
 from the key, and rather than `devinfo.name`, which is the name shown to users and need not be unique.
 `deviceTypeKey` is returned by firmware from October 2026 onwards and is omitted if the device has no type record.
 
@@ -181,9 +181,9 @@ When `deviceid` (or `bus`+`addr`) is supplied, the response also contains the ca
 {
     "req": "/devman/typeinfo?deviceid=1_6a",
     "rslt": "ok",
-    "devinfo": { "name": "LSM6DS", "desc": "6-Axis IMU", ... },
+    "devinfo": { "name": "LSM6DS3", "desc": "6-Axis IMU", ... },
     "dtIdx": 5,
-    "deviceTypeKey": "LSM6DS",
+    "deviceTypeKey": "LSM6DS3",
     "name": "IMU1",
     "role": "system"
 }

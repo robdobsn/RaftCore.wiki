@@ -68,7 +68,7 @@ The target device can be identified three ways:
 - **By device ID / address** — `RaftDeviceID`, or a device-id string such as `"I2CA_0x6a@3"` / `"1_6a"` (bus name or number, hex address, optional `@slot` for a multiplexer slot).
 - **By device name** — e.g. `"IMU1"` (a name set in the configuration or with `setDeviceName()`).
 - **By device type index** — `DeviceTypeIndexType`.
-- **By device type key** — e.g. `"LSM6DS"`.
+- **By device type key** — e.g. `"LSM6DS3"`.
 
 Registration is **deferred**: it is safe to call during `setup()` before the device has been identified — the request is stored and wired up when a matching device comes online (see the bus element status handling). The `const char*` overload accepts *either* a device-id string or a device type key (it first tries to resolve the string as a `bus_addr` identifier, then as a device name, then as a device type key), so callers targeting a specific bus address and callers targeting a type both work.
 

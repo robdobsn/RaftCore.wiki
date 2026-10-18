@@ -18,7 +18,7 @@ Each device type record contains:
 
 | Field | Description | Example |
 |-------|-------------|---------|
-| `deviceType` | Name of the device type | `"LSM6DS"`, `"MT6701"` |
+| `deviceType` | Name of the device type | `"LSM6DS3"`, `"MT6701"` |
 | `addresses` | I2C addresses where this device may be found | `"0x6a,0x6b"` |
 | `detectionValues` | Commands to identify the device type | `"0x75=0x6a"` (WHO_AM_I check) |
 | `initValues` | Commands to initialize the device | `"0x1060"` (write 0x60 to register 0x10) |
@@ -106,17 +106,19 @@ Multiple formats supported. The number of bytes read is the length of the (first
 
 `rN` reads N bytes and compares nothing (the device must answer). A `:crc8w` suffix requires each 2-byte word read to be followed by a valid Sensirion CRC-8. See [Command String Grammar](DeviceTypeRecordFormat#command-string-grammar) for what the build reports.
 
-### Detection Example: LSM6DS IMU
+### Detection Example: LSM6DS3 IMU
 
 ```
-detectionValues: "0x75=0x6a,0x6c"
+detectionValues: "0x0f=0x69"
 ```
 
 This means:
-1. Write `0x75` (WHO_AM_I register address)
+1. Write `0x0f` (WHO_AM_I register address)
 2. Read 1 byte
-3. Check if result is `0x6a` (LSM6DSL) OR `0x6c` (LSM6DSM)
-4. If match → device identified as LSM6DS type
+3. Check if result is `0x69` (LSM6DS3)
+4. If match → device identified as LSM6DS3 type
+
+A list of alternatives such as `0x0f=0x69,0x6a` matches any of them. The 0x6A parts (LSM6DS3TR-C, LSM6DSL, LSM6DSM) have their own record, `LSM6DS3TRC`, because their FIFO settings differ.
 
 ### Binary Mask Detection
 
@@ -722,18 +724,18 @@ Returns complete device type information including poll schema.
 
 **Example:**
 ```
-GET /devman/typeinfo?type=LSM6DS
+GET /devman/typeinfo?type=LSM6DS3
 ```
 
 **Response:**
 ```json
 {
-    "req": "/devman/typeinfo?type=LSM6DS",
+    "req": "/devman/typeinfo?type=LSM6DS3",
     "devinfo": {
-        "name": "LSM6DS",
+        "name": "LSM6DS3",
         "desc": "6-Axis IMU",
         "manu": "ST",
-        "type": "LSM6DS",
+        "type": "LSM6DS3",
         "resp": {
             "b": 12,
             "a": [

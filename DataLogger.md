@@ -96,8 +96,8 @@ CSV files begin with an optional metadata comment block (lines prefixed with `#`
 # Start (UTC): 2026-04-06 17:02:51
 # Start (local): 2026-04-06 17:02:51
 # Label: log
-# Bus I2CA, Addr 76a: LSM6DS - gx, gy, gz, ax, ay, az
-# Bus I2CA, Addr 16a: LSM6DS - gx, gy, gz, ax, ay, az
+# Bus I2CA, Addr 76a: LSM6DS3 - gx, gy, gz, ax, ay, az
+# Bus I2CA, Addr 16a: LSM6DS3 - gx, gy, gz, ax, ay, az
 ```
 
 ### Column Layout
@@ -173,7 +173,7 @@ For JSONL format, `retryUnregisteredDevices()` is called periodically from `loop
 
 ### Sign Extension
 
-When using custom decode functions (e.g. LSM6DS FIFO), the pseudocode assembles values as unsigned integers. The code generator automatically inserts sign-extension code for attributes with signed underlying types (`"t":"<h"`) stored as float (`"o":"float"`). See [Device Type Record Format — Automatic Sign Extension](DeviceTypeRecordFormat#automatic-sign-extension-in-custom-decode).
+When using custom decode functions (e.g. LSM6DS3 FIFO), the pseudocode assembles values as unsigned integers. The code generator automatically inserts sign-extension code for attributes with signed underlying types (`"t":"<h"`) stored as float (`"o":"float"`). See [Device Type Record Format — Automatic Sign Extension](DeviceTypeRecordFormat#automatic-sign-extension-in-custom-decode).
 
 ### Timestamp Handling
 

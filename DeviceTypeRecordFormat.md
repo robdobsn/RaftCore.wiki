@@ -221,7 +221,7 @@ The `c` string contains one or more `&`-separated write/read operations:
 | `regDataHex=` | Write only (no read) | `0x0000` |
 | `regAddr=r{expr}` | Variable-length read based on a previous result | `0x3e=r{$0.w12:mask0FFF*2:max240}` |
 
-Variable-length read expressions (used for FIFO devices like LSM6DS):
+Variable-length read expressions (used for FIFO devices like LSM6DS3):
 - `$0` — reference data from the first read in this poll cycle  
 - `.w12` — extract a 12-bit word  
 - `:mask0FFF` — AND mask  
@@ -241,7 +241,7 @@ The `devInfoJson` object is the heart of the device type record. It provides met
 | `name` | string | Human-readable device name | `"Robotical Servo"` |
 | `desc` | string | Short description | `"6-Axis IMU"` |
 | `manu` | string | Manufacturer name | `"ST"` |
-| `type` | string | A copy of the device type key, kept for clients that identify devices by it. It should equal the key (the build warns otherwise); two older records differ (`AdafruitGamepad` has `"Gamepad"`, `RoboticalThermocoupleAmp` has `"Thermocouple"`). New client code should use `deviceTypeKey` from `devman/typeinfo` | `"LSM6DS"` |
+| `type` | string | A copy of the device type key, kept for clients that identify devices by it. It should equal the key (the build warns otherwise); two older records differ (`AdafruitGamepad` has `"Gamepad"`, `RoboticalThermocoupleAmp` has `"Thermocouple"`). New client code should use `deviceTypeKey` from `devman/typeinfo` | `"LSM6DS3"` |
 | `clas` | string[] | Device class tags for categorisation | `["ACC","GYRO"]` |
 | `resp` | object | Poll response format — see [Response Format (`resp`)](#response-format-resp) |
 | `actions` | object[] | Writable action definitions — see [Actions](#actions) |
@@ -480,7 +480,7 @@ The code is translated to C++ and compiled into the firmware, so it may use only
 
 This reads the FIFO write and read pointers from `buf[0]` and `buf[2]`, calculates the number of available samples `N`, then iterates through the FIFO data assembling 3-byte (18-bit) Red and IR readings. Each `next;` statement emits one decoded sample.
 
-### Example: LSM6DS FIFO
+### Example: LSM6DS3 FIFO
 
 ```json
 "c": {
@@ -556,7 +556,7 @@ When `map` is present, the action has discrete selectable values. Each key is a 
 - A **hex string** — bytes to write directly  
 - An **object** with `w` (hex string), and optionally `i` (polling interval in **microseconds** — note this differs from `pollInfo.i`, which is milliseconds; see [Poll Interval Units](#poll-interval-units)), `s` (number of poll results to retain) and `h` (bus speed Hz override)
 
-#### Example: LSM6DS Sample Rate Configuration
+#### Example: LSM6DS3 Sample Rate Configuration
 
 ```json
 {

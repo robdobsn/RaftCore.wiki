@@ -38,7 +38,7 @@ Settings for device types that are choices for the board or product rather than 
 
 ```json
 "typeSettings": {
-    "LSM6DS": { "busHz": 400000, "busHzSlots": "1,2,3,4,7" },
+    "LSM6DS3": { "busHz": 400000, "busHzSlots": "1,2,3,4,7" },
     "VL6180": { "intervalUs": 50000, "scanPriority": "low" }
 }
 ```
@@ -93,7 +93,7 @@ The file has the shape of `DeviceTypeRecords.json`, so a compiled record can be 
     "devTypes": {
         "MCP9808": { "addresses": "0x18-0x1f", "detectionValues": "...", "pollInfo": {...}, "devInfoJson": {...} },
         "MyNewSensor": { "addresses": "0x4a", "detectionValues": "...", "pollInfo": {...}, "devInfoJson": {...} },
-        "LSM6DS": { "disable": true }
+        "LSM6DS3": { "disable": true }
     }
 }
 ```

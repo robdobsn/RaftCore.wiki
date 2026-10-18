@@ -51,8 +51,8 @@ The records compiled into the firmware:
 ### Choosing between sources
 
 - **A `path` source replaces** the same key from another source, with a build message, so a project changes a RaftCore record by putting its own copy in a local folder. Of two `path` sources, the later one wins.
-- **The same key from two other sources** is an error, unless `include` names the source to use (e.g. `"raftcore:LSM6DS"`).
-- **Naming a source** in `include` (`"raftcore:LSM6DS"`) takes the record from that source even if a local folder has one too.
+- **The same key from two other sources** is an error, unless `include` names the source to use (e.g. `"raftcore:LSM6DS3"`).
+- **Naming a source** in `include` (`"raftcore:LSM6DS3"`) takes the record from that source even if a local folder has one too.
 
 ### Board choices
 
@@ -84,7 +84,7 @@ Records are compiled in device type key order, whatever order they are listed in
 - **Local copy:** a folder (or link) `raftdevtypes/<source>` at the project root replaces that git source, for editing records against a real build before committing them. A broken link is an error. Adding or removing one re-runs the selection.
 - **Source manifest:** a repo may have `raftdevtypes.json` at its root, `{"name": "acme", "formatVersion": 1, "minRaftCore": "1.60.0"}`. A format this RaftCore doesn't know, or a `minRaftCore` newer than the build's, is an error with a clear message.
 - **Decode code:** a record's decode code (`resp.c`) is compiled into the firmware. A record from a git source whose code uses anything outside the [decode language](DeviceTypeRecordFormat#pseudocode-language) (function calls, other names, other characters) is rejected.
-- **Same key in two sources:** a key that a git source and RaftCore (or two git sources) both have must be named in `include`, e.g. `"acme:LSM6DS"`.
+- **Same key in two sources:** a key that a git source and RaftCore (or two git sources) both have must be named in `include`, e.g. `"acme:LSM6DS3"`.
 - **Credentials:** builds use the git on the build machine, with its credentials. A `git@github.com:` URL needs an SSH key that the build can use. In the Docker build container that means mounting the key, so a public `https://` URL is simplest.
 
 ## Build
