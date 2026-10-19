@@ -361,6 +361,24 @@ Each element in the `resp.a` array describes one decoded value from the poll res
 | **Visible in info** | `vf` | bool/number | no | Whether to show in device info panel |
 | **Valid-from tag** | `vft` | string | no | Name of another attribute whose value determines whether this attribute's value is valid. E.g. `"valid"` — if the `valid` attribute is false, this attribute's value should be treated as invalid |
 | **Lookup table** | `lut` | object[] | no | Array of `{"r":"range","v":value}` objects mapping values to output values, applied last (after `m`, `s`, `d` and `a`) to the value rounded to an integer. `r` is a value, a list (`"1,2,3"`) or a range (`"0x20-0x30"`); the first row that matches gives the value; a row with `"r":""` is the default for values no row matches (without one, an unmatched value is kept). Applied the same way by raftjs and by the firmware's generated decoder (so in DataLogger, RaftROS and named values) |
+| **Value labels** | `vl` | object | no | Display text for enumerated values, keyed by the decoded value as a string: `{"0":"unknown","1":"OK","2":"low"}`. Display only - the value stays numeric in the data, charts, devbin, RaftROS and the firmware. See [Value and bit labels](#value-and-bit-labels) |
+| **Bit labels** | `bl` | object | no | Display text for flag bits, keyed by bit mask: `{"0x04":"VL","0x10":"HD"}`; a `"0"` entry labels a value of 0. Display only. See [Value and bit labels](#value-and-bit-labels) |
+
+### Value and bit labels
+
+`vl` and `bl` give a value display text in raftjs (the device panel's value table and the chart tooltips). They don't change the value: it stays numeric in stored samples, charts, CSV copies, devbin, RaftROS and the firmware's decoder, so adding labels never changes the data.
+
+- **`vl` (value labels):** the label for the decoded value (after `m`, `s`, `d`, `a` and `lut`), keyed by the value as a string. A value with no entry shows as the formatted number and `(?)`, e.g. `5 (?)`, so a new state is still visible.
+- **`bl` (bit labels):** the labels of the bits that are set, space separated, in mask order. A mask can cover more than one bit (all must be set). Set bits with no label are added as hex: `VL +0x80`. A value of 0 shows the `"0"` entry's label, or `-`.
+- **Both:** `vl` takes precedence.
+- **An enumerated field inside a byte** (e.g. a 4-bit code in bits 6:3 beside flag bits): add a second attribute on the same byte (`at`) that extracts it with `m` and `s`, and give that one `vl` - as the VL53L0X record's `rangeStatus`.
+
+```json
+{"n":"status","t":"B","f":"02x","o":"uint8","vs":false,
+ "bl":{"0x01":"RI","0x02":"VH","0x04":"VL","0x08":"VR","0x10":"HD","0x20":"SC","0x40":"EnVr"}}
+```
+
+A MAX17048 status of `0x5c` then shows as `VL VR HD EnVr`.
 
 ### Type Codes
 
