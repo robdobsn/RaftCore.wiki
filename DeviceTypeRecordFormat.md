@@ -27,6 +27,7 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 | `scanPriority` | string or number | no | `"high"`, `"medium"` or `"low"` (or `1`, `2`, `3`). `"high"` puts the **first** address in the fast-scan list and any other addresses in the medium list. Omit for normal (lowest) priority |
 | `probeOnly` (or `excludeFromAddrMap`) | bool | no | `true` keeps the record out of the address → type map, the reserved addresses and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
 | `identPriority` | number | no | -128 to 127, default 0. Records at the same address are tried in descending `identPriority`, then descending detection strength (the number of bits `detectionValues` compares - none for a record without detection), then in catalogue order; the first whose detection matches wins |
+| `scanWhilePolled` | boolean | no | Default `true`. `false`: while the device is online and polled, the bus scanner doesn't probe its address, however slowly it's polled; its presence comes from its polls (it goes offline after 3 failed polls). For a device that a scan probe disturbs: the SCD30 stops producing data when probed every few seconds. Normally a device polled less often than once a second is also probed, so its removal is seen quickly |
 | `deviceTypeId` | string or number | no | Hardware type ID: the ID the device reports when an identification hook probes it, in that hook's own numbering (e.g. the RSAO WHOAMI response), such as `"0x0084"`. Looked up with `deviceTypeRecords.getRecordByHwTypeId()`. Each ID should belong to one record: the build warns about an ID used by more than one record (lookups find the first), and a device type file record with an ID another record already uses is rejected |
 | `disable` | bool or string | no | `true`: the record starts disabled (not used for identification); `"claim"`: disabled, but its addresses stay claimed (reserved, and identification hooks aren't run there). A later catalogue file can disable an earlier file's record with an entry that has only this field, e.g. `"VCNL4040": {"disable": true}` |
 | `_notes` | string | no | Human-readable notes (ignored by the build system) |
@@ -115,13 +116,13 @@ Some devices need a setting that is **calculated from values read from that devi
 - **Build:** the generator compiles `initCode` into the firmware with the record. A slot or guard with no `initCode`, or one whose value `initCode` doesn't assign, stops the build. `initCode` without slots or guards gives a warning.
 - **Device type files:** init code must be compiled in. A type file record may use slots and guards only when it overrides a compiled record of the same key whose `initCode` computes them; the override then uses the firmware's code. `initCode` in a type file isn't used. Otherwise the record is rejected.
 
-The SCD30 record uses guards. Its measurement interval and self-calibration setting are stored in the sensor's non-volatile memory, so init reads them and writes each only if it differs:
+The SCD30 record uses a guard. Its measurement interval is stored in the sensor's non-volatile memory, so init reads it and writes it only if it differs:
 
 ```json
-"initValues": "0xd100=p5&=r3&=p5&0x4600=p5&=r3&0x5306=p5&=r3&0x0010000081=p10&{?setInterval}0x46000002e3=p10&{?setAsc}0x5306000081",
+"initValues": "0xd100=p5&=r3&=p5&0x4600=p5&=r3&0x0010000081=p10&{?setInterval}0x46000002e3=p10",
 "initCode": {
     "n": "scd30_settings",
-    "c": "int iv=(buf[3]<<8)|buf[4];init.setInterval=0;if(iv!=2){init.setInterval=1;}int asc=(buf[6]<<8)|buf[7];init.setAsc=0;if(asc!=0){init.setAsc=1;}"
+    "c": "int iv=(buf[3]<<8)|buf[4];init.setInterval=0;if(iv!=2){init.setInterval=1;}"
 }
 ```
 
@@ -587,7 +588,7 @@ The entire hex string is sent via the `cmdraw` REST API as an I2C write to the d
 When `map` is present, the action has discrete selectable values. Each key is a display value and each value is either:
 
 - A **hex string** — bytes to write directly  
-- An **object** with `w` (hex string), and optionally `i` (polling interval in **microseconds** — note this differs from `pollInfo.i`, which is milliseconds; see [Poll Interval Units](#poll-interval-units)), `s` (number of poll results to retain) and `h` (bus speed Hz override)
+- An **object** with `w` (hex string), and optionally `i` (polling interval in **microseconds** — note this differs from `pollInfo.i`, which is milliseconds; see [Poll Interval Units](#poll-interval-units)), `s` (number of poll results to retain) and `h` (bus speed Hz override). In a `_conf.rate` map, `w` may be left out: the rate then only sets the polling. Use this for a device whose sample rate is how often it is read, such as a CO2 sensor that measures on its own schedule (the SCD30 and STCC4 records)
 
 #### Example: LSM6DS3 Sample Rate Configuration
 
