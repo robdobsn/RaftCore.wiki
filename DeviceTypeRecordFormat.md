@@ -22,7 +22,7 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 | `addresses` | string | yes | I2C address(es) where this device can appear. Formats: single `"0x6a"`, list `"0x1d,0x53"`, range `"0x10-0x18"` |
 | `detectionValues` | string | yes | Detection (identification) sequence — see [Detection Values](#detection-values) |
 | `initValues` | string | yes | Initialisation write sequence — see [Init Values](#init-values) |
-| `initCode` | object | no | Code computing values written by `initValues` from bytes it read (e.g. a calibration-dependent setting) — see [Computed init values](#computed-init-values-initcode) |
+| `initCode` | object | no | Code computing values written by `initValues`, or deciding whether a step is done, from bytes it read (e.g. a calibration-dependent setting) — see [Computed init values](#computed-init-values-initcode) |
 | `pollInfo` | object | yes | Polling configuration — see [Poll Info](#poll-info) |
 | `scanPriority` | string or number | no | `"high"`, `"medium"` or `"low"` (or `1`, `2`, `3`). `"high"` puts the **first** address in the fast-scan list and any other addresses in the medium list. Omit for normal (lowest) priority |
 | `probeOnly` (or `excludeFromAddrMap`) | bool | no | `true` keeps the record out of the address → type map, the reserved addresses and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
@@ -109,10 +109,21 @@ Some devices need a setting that is **calculated from values read from that devi
 ```
 
 - **Value slots:** `{name}` in an init step's write bytes is one byte written with a computed value: `0x5a{heat}` writes register 0x5A. A slot must be on a byte boundary, and the name is a letter or `_` followed by letters, digits or `_`. Slots are only allowed in `initValues` (`BadPlaceholder` otherwise).
-- **`initCode`:** `c` is written in the [pseudocode language](#pseudocode-language) of custom decode. `buf` holds the bytes the init steps before the first slot read (`rN`), in order; here `0xeb=r4` then `0x00=r3` give 7 bytes. The code assigns `init.<name>` for each slot. A value is written as one byte, limited to 0-255; a fractional value is truncated.
-- **When:** the values are computed once, before the first step with a slot. If they can't be computed (for example a read step was NACKed, so too few bytes were read), init fails and identification is tried again later.
-- **Build:** the generator compiles `initCode` into the firmware with the record. A slot with no `initCode`, or a slot whose value `initCode` doesn't assign, stops the build. `initCode` without slots gives a warning.
-- **Device type files:** init code must be compiled in. A type file record may use slots only when it overrides a compiled record of the same key whose `initCode` computes them; the override then uses the firmware's code. `initCode` in a type file isn't used. Otherwise the record is rejected.
+- **Guards:** `{?name}` at the start of an init step makes the step conditional: it is done only if the computed value isn't 0, and otherwise skipped entirely (nothing written or read, no pause). Use it to write a setting only when it differs from what the device holds, for example one stored in the device's non-volatile memory. Guards are only allowed in `initValues`, at the start of a step (`BadPlaceholder` otherwise).
+- **`initCode`:** `c` is written in the [pseudocode language](#pseudocode-language) of custom decode. `buf` holds the bytes read (`rN`) by the init steps before the first step with a slot or guard, in order; here `0xeb=r4` then `0x00=r3` give 7 bytes. The code assigns `init.<name>` for each slot and guard. A slot value is written as one byte, limited to 0-255; a fractional value is truncated.
+- **When:** the values are computed once, before the first step with a slot or guard. If they can't be computed (for example a read step was NACKed, so too few bytes were read), init fails and identification is tried again later.
+- **Build:** the generator compiles `initCode` into the firmware with the record. A slot or guard with no `initCode`, or one whose value `initCode` doesn't assign, stops the build. `initCode` without slots or guards gives a warning.
+- **Device type files:** init code must be compiled in. A type file record may use slots and guards only when it overrides a compiled record of the same key whose `initCode` computes them; the override then uses the firmware's code. `initCode` in a type file isn't used. Otherwise the record is rejected.
+
+The SCD30 record uses guards. Its measurement interval and self-calibration setting are stored in the sensor's non-volatile memory, so init reads them and writes each only if it differs:
+
+```json
+"initValues": "0xd100=p5&=r3&=p5&0x4600=p5&=r3&0x5306=p5&=r3&0x0010000081=p10&{?setInterval}0x46000002e3=p10&{?setAsc}0x5306000081",
+"initCode": {
+    "n": "scd30_settings",
+    "c": "int iv=(buf[3]<<8)|buf[4];init.setInterval=0;if(iv!=2){init.setInterval=1;}int asc=(buf[6]<<8)|buf[7];init.setAsc=0;if(asc!=0){init.setAsc=1;}"
+}
+```
 
 See [`devdocs/computed-init-values.md`](https://github.com/robdobsn/RaftCore/blob/main/devdocs/computed-init-values.md).
 
@@ -133,7 +144,7 @@ See [`devdocs/computed-init-values.md`](https://github.com/robdobsn/RaftCore/blo
 | `ReadExprNotAllowed` | error | `r{…}` outside a poll string |
 | `CrcLength` | error | `:crc8w` on a check whose length isn't a multiple of 3 |
 | `BadPause` | error | A pause over 65535 ms |
-| `BadPlaceholder` | error | A `{name}` value slot outside `initValues`, unclosed, unnamed or not on a byte boundary - see [Computed init values](#computed-init-values-initcode) |
+| `BadPlaceholder` | error | A `{name}` value slot or `{?name}` guard outside `initValues`, unclosed or unnamed; a slot not on a byte boundary, or a guard not at the start of a step - see [Computed init values](#computed-init-values-initcode) |
 | `OddHex` | warning | An odd number of hex digits (the last digit is lost; its byte is 0) |
 | `BarePause` | warning | `pNN` without `=` (now a pause) |
 | `InitValueNotWritten` | warning | An init value `0x…` (not written) |
