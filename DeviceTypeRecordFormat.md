@@ -114,7 +114,7 @@ Some devices need a setting that is **calculated from values read from that devi
 - **`initCode`:** `c` is written in the [pseudocode language](#pseudocode-language) of custom decode. `buf` holds the bytes read (`rN`) by the init steps before the first step with a slot or guard, in order; here `0xeb=r4` then `0x00=r3` give 7 bytes. The code assigns `init.<name>` for each slot and guard. A slot value is written as one byte, limited to 0-255; a fractional value is truncated.
 - **When:** the values are computed once, before the first step with a slot or guard. If they can't be computed (for example a read step was NACKed, so too few bytes were read), init fails and identification is tried again later.
 - **Build:** the generator compiles `initCode` into the firmware with the record. A slot or guard with no `initCode`, or one whose value `initCode` doesn't assign, stops the build. `initCode` without slots or guards gives a warning.
-- **Device type files:** init code must be compiled in. A type file record may use slots and guards only when it overrides a compiled record of the same key whose `initCode` computes them; the override then uses the firmware's code. `initCode` in a type file isn't used. Otherwise the record is rejected.
+- **Device type files:** in firmware with the code interpreter (`RAFT_RUNTIME_DECODE_CODE`, see [Runtime decoding](#runtime-decoding)), a type file record's own `initCode` is run on the device; it must compute every slot and guard the record uses. Otherwise init code must be compiled in: a type file record may use slots and guards only when it overrides a compiled record of the same key whose `initCode` computes them, and the override then uses the firmware's code (`initCode` in the type file isn't used). Otherwise the record is rejected.
 
 The SCD30 record uses a guard. Its measurement interval is stored in the sensor's non-volatile memory, so init reads it and writes it only if it differs:
 
@@ -745,7 +745,9 @@ Returns the number of decoded records.
 
 A record with no compiled decoder - a new record from a [device type file](DeviceTypeSources), an override whose response layout differs from the compiled record's, or a record registered by firmware code - is decoded on the device from its `resp` attribute list, when the firmware is built with runtime decoding (`RAFT_RUNTIME_DECODE`, on by default - see [SysTypes](SysTypes)). The runtime decoder gives the same struct layout, field descriptions and values as the build's generated decoder (RaftCore's `test_runtime_decoder` checks every record against its compiled decoder), so DataLogger, RaftROS and named values work for these records too.
 
-- **Custom decode code** (`resp.c`) needs the code interpreter, `RAFT_RUNTIME_DECODE_CODE` (planned). Until then such a record has no on-device decoder: raftjs and the WebUI decode its data; DataLogger CSV, RaftROS and named values don't.
+- **Custom decode code** (`resp.c`) is run by the code interpreter, in firmware built with `RAFT_RUNTIME_DECODE_CODE` as well (off by default). It gives what the build's compiled code gives: the code means what it means in C++ (32-bit `int` and `float`, a literal such as `16.0` is a `double`). Without the interpreter such a record has no on-device decoder: raftjs and the WebUI decode its data; DataLogger CSV, RaftROS and named values don't.
+- **Init code** (`initCode`) in a type file record is run by the same interpreter (see [Computed init values](#computed-init-values-initcode)).
+- Code the interpreter doesn't accept (function calls, undeclared names, `?:`) is refused, and the record has no on-device decoder. A loop that doesn't end is stopped.
 - `devman/typeinfo` reports where a record's decoder comes from: `"decoder": "compiled"`, `"runtime"` or `"none"`.
 - At most `RAFT_RUNTIME_DECODE_MAX_DECODERS` (default 64) records have runtime decoders.
 - An attribute list position given as a list (`"at": [3, 0]`) assembles those bytes into the value.

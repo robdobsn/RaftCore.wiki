@@ -266,7 +266,7 @@ Runtime decoding of device type records with no compiled decoder (see [Device Ty
 set(RAFT_RUNTIME_DECODE OFF)
 ```
 
-This saves about 17 KB of flash (Axiom018, ESP32-S3). Records from a device type file then have no on-device decoder (DataLogger, RaftROS and named values don't decode them). `RAFT_RUNTIME_DECODE_CODE` (`ON` to include, needs `RAFT_RUNTIME_DECODE`) adds the interpreter for records with custom decode code - planned, not yet implemented.
+This saves about 17 KB of flash (Axiom018, ESP32-S3). Records from a device type file then have no on-device decoder (DataLogger, RaftROS and named values don't decode them). `RAFT_RUNTIME_DECODE_CODE` (`ON` to include, needs `RAFT_RUNTIME_DECODE`) adds the code interpreter, for type file records with custom decode code (`resp.c`) or init code (`initCode`): about 23 KB more.
 
 ### FSImage (file system image)
 
