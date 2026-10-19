@@ -260,6 +260,14 @@ set(RAFT_DEVICE_MANAGER OFF)
 
 `DeviceManager` is then not created: `getDeviceManager()` returns `nullptr`, the `devman/*` endpoints and the `devjson`/`devbin` topics are absent, and the linker drops the device code. In a minimal `RaftCoreApp` project this saves about 109 KB of flash (1,007 KB to 898 KB on an ESP32-S3); in a project that also uses libraries referring to devices (e.g. RaftROS) the saving is smaller (61 KB on the RaftROS FeatherS3 example). The default is `ON`. The build warns if it is `OFF` while a device library (RaftI2C, RaftMotorControl) is in `RAFT_COMPONENTS`, as that library's devices won't be set up.
 
+Runtime decoding of device type records with no compiled decoder (see [Device Type Record Format](DeviceTypeRecordFormat#runtime-decoding)) is included by default. A board with little flash whose device data is only decoded by its subscribers (raftjs, the WebUI, host ROS) can leave it out:
+
+```cmake
+set(RAFT_RUNTIME_DECODE OFF)
+```
+
+This saves about 17 KB of flash (Axiom018, ESP32-S3). Records from a device type file then have no on-device decoder (DataLogger, RaftROS and named values don't decode them). `RAFT_RUNTIME_DECODE_CODE` (`ON` to include, needs `RAFT_RUNTIME_DECODE`) adds the interpreter for records with custom decode code - planned, not yet implemented.
+
 ### FSImage (file system image)
 
 The FSImage folder contains file to place on the file system of the device (assuming there is one). If a WebUI is specified then files will be added to a temporary copy of this folder before flashing to the device.

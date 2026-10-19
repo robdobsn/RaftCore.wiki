@@ -53,11 +53,14 @@ Per-device mode also returns `displayName` (see `devman/listdevs`).
 /devman/typeinfo?bus=I2CA&addr=6a
 ```
 
+Both modes give `decoder`: where the record's on-device poll decoder comes from - `compiled` (built into the firmware), `runtime` (made from its attributes, firmware with `RAFT_RUNTIME_DECODE`) or `none` (only clients such as raftjs decode its data). See [Device Type Record Format](DeviceTypeRecordFormat#runtime-decoding).
+
 ### Example Success Response (type-lookup mode):
 ```json
 {
     "req": "/devman/typeinfo?type=LSM6DS3",
     "deviceTypeKey": "LSM6DS3",
+    "decoder": "compiled",
     "devinfo": {
         "name": "LSM6DS3",
         "desc": "6-Axis IMU",
@@ -663,7 +666,7 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
 | `records`, `maxRecords`, `bytes`, `maxBytes` | Extended records in use (from the file and static devices) and their limits |
 | `identReady` | Devices are being identified (the file has been loaded, or its timeout has passed) |
 | `restartRequired` | The file on disk differs from the one loaded at startup (or the device has changed it): `devman/typefile/apply` (a restart) is needed to apply it. A client making several changes can restart once, when it chooses |
-| `entries` | (`entries=1`, and in a check) One per entry of the file: `key`, `outcome` (`added`, `replaced`, `unchanged`, `disabled` or `rejected`), `error` (why it was rejected), `warnings`, and `noDecoder: true` for a record with data but no on-device decoder - a new record, or an override whose response layout differs from the compiled record's. raftjs and the WebUI decode such a record; DataLogger, RaftROS and named values don't |
+| `entries` | (`entries=1`, and in a check) One per entry of the file: `key`, `outcome` (`added`, `replaced`, `unchanged`, `disabled` or `rejected`), `error` (why it was rejected), `warnings`, and `noDecoder: true` for a record with data but no on-device decoder - a new record, or an override whose response layout differs from the compiled record's, in firmware without runtime decoding (or with custom decode code, `resp.c`, which needs the code interpreter). raftjs and the WebUI decode such a record; DataLogger, RaftROS and named values don't |
 
 ### Check response
 

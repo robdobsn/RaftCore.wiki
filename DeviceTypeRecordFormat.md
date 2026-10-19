@@ -741,6 +741,15 @@ uint32_t decode(const uint8_t* pBuf, uint32_t bufLen, void* pStructOut,
 
 Returns the number of decoded records.
 
+### Runtime decoding
+
+A record with no compiled decoder - a new record from a [device type file](DeviceTypeSources), an override whose response layout differs from the compiled record's, or a record registered by firmware code - is decoded on the device from its `resp` attribute list, when the firmware is built with runtime decoding (`RAFT_RUNTIME_DECODE`, on by default - see [SysTypes](SysTypes)). The runtime decoder gives the same struct layout, field descriptions and values as the build's generated decoder (RaftCore's `test_runtime_decoder` checks every record against its compiled decoder), so DataLogger, RaftROS and named values work for these records too.
+
+- **Custom decode code** (`resp.c`) needs the code interpreter, `RAFT_RUNTIME_DECODE_CODE` (planned). Until then such a record has no on-device decoder: raftjs and the WebUI decode its data; DataLogger CSV, RaftROS and named values don't.
+- `devman/typeinfo` reports where a record's decoder comes from: `"decoder": "compiled"`, `"runtime"` or `"none"`.
+- At most `RAFT_RUNTIME_DECODE_MAX_DECODERS` (default 64) records have runtime decoders.
+- An attribute list position given as a list (`"at": [3, 0]`) assembles those bytes into the value.
+
 ---
 
 ## JavaScript / TypeScript Usage

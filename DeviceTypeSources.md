@@ -133,7 +133,7 @@ python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore --select sys
 
 - The file is minified, without `_notes`, within the 64 KB limit (`--max-bytes`).
 - Each record is reported as **new**, an **override** of a compiled record, or **unchanged** - identical to the compiled record, so left out of the file. Policies are reported as **policy**.
-- Records with data but no on-device decoder are listed. These are new records, and overrides whose response layout differs from the compiled record's. raftjs and the WebUI decode them; DataLogger CSV, RaftROS and named values don't.
+- Records with data but no compiled decoder are listed: new records, and overrides whose response layout differs from the compiled record's. Firmware with runtime decoding (`RAFT_RUNTIME_DECODE`, the default) decodes them on the device from their attributes; a record with custom decode code (`resp.c`) has no on-device decoder until the code interpreter, so only raftjs and the WebUI decode it. The report's entries give `noDecoder: true` and `decoder: "runtime"` or `"none"`.
 - The compiled records are those of the `builtin` selection of the same files, unless `--compiled` gives a catalogue file. For a project that adds records with `DEV_TYPE_JSON_FILES` or `DevTypes.json`, use `--compiled build/<SysType>/raft/DeviceTypeRecords.compiled.json`: the build writes every record it compiles there.
 
 ### In the file system image
