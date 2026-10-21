@@ -621,6 +621,8 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
 | `devman/typefile/apply` | Restart to apply the device type file |
 | `devman/typefile/apply?file=<path>` | Check the file first; if nothing in it is rejected, it becomes the device type file (it is moved to the device type file's path) and the device restarts. Otherwise nothing changes, and the response is `rslt` `fail`, `error` `failCheck`, with the check's fields |
 
+**Timing:** a check (and the check an `apply?file=` makes) takes about a second for a file of 50 records, longer for records with custom code. Over HTTP (and any interface that can defer a reply) it doesn't hold up the device: the file is read a chunk at a time, the check runs in a background task, and the reply comes when it is done (allow up to 30 s). Only one check or apply runs at a time; a second gets `failBusy`. Over the serial console, which can't defer a reply, the check is done before replying, and replies over 4 KB (`entries` of a large file) can be lost - use HTTP for those.
+
 **Uploading a new file safely:** upload it under another name (e.g. `/local/devlib.new.json` with `fileupload`), `devman/typefile/check?file=/local/devlib.new.json` to see what it does, then `devman/typefile/apply?file=/local/devlib.new.json`, and after the restart `devman/typefile` (its `crc` is the uploaded file's). A file with an error never replaces the one in use.
 
 ### Example Requests:
@@ -682,6 +684,9 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
 ### Error Responses:
 
 - `failNoTypeFile`: `apply` with no type file configured.
+- `failBusy`: another check or apply is in progress.
+- `failCheck`: `apply?file=` and the file has something rejected (the response has the check's fields). Nothing is changed.
+- `failTypeFileWrite`: `apply?file=` and the file couldn't be moved or copied to the device type file's path.
 
 ### `/devlib`
 
