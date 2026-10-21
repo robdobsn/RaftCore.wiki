@@ -175,16 +175,25 @@ if (pFile) {
     fileSystem.fileClose(pFile, "", "log.csv", /*fileModified=*/true);
 }
 
+// Rename (atomic on the same file system - used to install an uploaded file in place of another, e.g.
+// devman/typefile/apply; an existing file of the new name is replaced)
+fileSystem.renameFile("local", "devlib.new.json", "devlib.json");
+
+// Size and space used (cached; false if not known - e.g. an SD card's used bytes are still being computed)
+uint64_t sizeBytes = 0, usedBytes = 0;
+if (fileSystem.getFileSystemSize("local", sizeBytes, usedBytes)) { … }
+
 // Reformat (destructive)
 String resp;
 fileSystem.reformat("local", resp, /*force=*/false);
 ```
 
-Use [`FileSystemChunker`](https://github.com/robdobsn/RaftCore/blob/main/components/core/FileSystem/FileSystemChunker.h) when reading or writing in fixed-size blocks — the OTA path, the file-download protocol and the DataLogger all use it. The chunker keeps the FILE* open across calls and serialises mutex acquisition on its own.
+Use [`FileSystemChunker`](https://github.com/robdobsn/RaftCore/blob/main/components/core/FileSystem/FileSystemChunker.h) when reading or writing in fixed-size blocks — the file upload and download protocols use it. The chunker keeps the FILE* open across calls and serialises mutex acquisition on its own.
 
 A few invariants worth knowing:
 
 - **Single mutex.** `FileSystem` serialises every operation with `_fileSysMutex`. Long reads or writes block other callers, so chunk large operations rather than holding the file open across many `loop()` iterations.
+- **Writes hold up the caller, and everything else.** A flash write or erase disables the flash cache on both cores while it runs, so every task running from flash stops. On an ESP32-S3 with LittleFS, a 1 KB write takes about 2-3 ms, up to 13 ms, and a write that needs a new block erased up to about 50 ms. Write from the main loop in chunks of about 1 KB (the DataLogger writes 1 KB per `loop()` call), and don't do a long run of writes in one call.
 - **`getFileContents` allocates from PSRAM if available.** It returns `nullptr` if the file is larger than ~⅓ of the largest available allocation block. For files larger than that, use the streamed API or a `FileSystemChunker`.
 - **Filenames may include the FS name.** `"/local/foo.txt"`, `"local/foo.txt"` and `"foo.txt"` (with `fileSystemStr="local"`) all resolve to the same path.
 

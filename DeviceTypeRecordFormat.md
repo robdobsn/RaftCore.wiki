@@ -405,6 +405,8 @@ Type codes follow the Python `struct` module convention:
 
 A single character without `>` or `<` prefix (e.g. `B`, `b`) implies native byte order (single byte types are endianness-agnostic). Multi-character type strings like `"BBBB"` are used in actions to indicate multiple consecutive bytes.
 
+**Array attributes.** A count gives an attribute several consecutive values of the type: a `[N]` suffix (`"<h[64]"`, `"B[9]"`) or a count before the code (`"3H"`) - both together multiply. The decoded struct has an array field of that many elements (e.g. the AMG8833's 64 pixel temperatures, `"t":"<h[64]"`). An array attribute can't have a list of positions (`at`). The [DataLogger](DataLogger#column-layout) logs a CSV column per element, `<name>[i]`. (For `s`, a string, the count is its length in bytes and it is one value.)
+
 ### Format Strings
 
 The `f` field uses printf-style specifiers for display:

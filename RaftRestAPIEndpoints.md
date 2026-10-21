@@ -206,7 +206,11 @@ public:
     {
         this->channelID = channelID;
     }
-    uint32_t channelID;
+    uint32_t channelID;         // channel the request arrived on
+    uint32_t msgProtocol = 0;   // protocol and number of a numbered message (e.g. RICSerial), to match a deferred reply
+    uint32_t msgNum = 0;
+    bool canDefer = false;      // the transport can deliver a reply after the handler returns (see Deferred Responses)
+    uint32_t deferToken = 0;    // identifies the request for a deferred reply (non-zero when canDefer)
 };
 ```
 
@@ -544,6 +548,43 @@ bool MySysMod::apiSlowIsReady(const APISourceInfo& sourceInfo)
     return _isInitialized && !_isBusy;
 }
 ```
+
+### Deferred Responses (Long-Running Requests)
+
+A handler must not hold up the main loop (keep each call to well under 10 ms). A request that takes longer - a bus transaction, a check of a large file, waiting for a device - can **defer** its reply: the handler returns at once, the work is done a step at a time (from `loop()`, or in a task), and the reply is sent when it is ready. `devman/cmdraw`, `devman/reinit`, `devman/typefile/check` and `/apply`, and the DataLogger's `start` and `stop` do this.
+
+```cpp
+RaftRetCode MySysMod::apiSlow(const String& reqStr, String& respStr, const APISourceInfo& sourceInfo)
+{
+    // Defer if the transport can take a later reply (otherwise do the work now, or reply that it has started)
+    RestAPIEndpointManager* pEndpointManager = getRestAPIEndpointManager();
+    if (sourceInfo.canDefer && pEndpointManager &&
+            (pEndpointManager->deferResponse(reqStr.c_str(), sourceInfo, 5000) == RAFT_RESP_DEFERRED))
+    {
+        _jobDeferToken = sourceInfo.deferToken;
+        _jobReqStr = reqStr;
+        startJob();                         // advanced from loop()
+        return RAFT_RESP_DEFERRED;
+    }
+    return Raft::setJsonBoolResult(reqStr.c_str(), respStr, true, "\"state\":\"started\"");
+}
+
+void MySysMod::loop()
+{
+    if (jobRunning() && serviceJob())       // a step at a time; true when done
+    {
+        String respStr;
+        Raft::setJsonBoolResult(_jobReqStr.c_str(), respStr, jobOk());
+        getRestAPIEndpointManager()->completeDeferred(_jobDeferToken, respStr);
+    }
+}
+```
+
+- **Which transports can defer:** HTTP (the web server), the serial console, the remote logger, command files, and BLE and WebSocket via RICREST (a numbered message - message number 0 can't). Always check `sourceInfo.canDefer`, and handle `deferResponse()` failing (it does if 16 replies are already pending): then the handler must reply before returning.
+- **Timeout:** `deferResponse()`'s `timeoutMs` (default 1 s, at most 60 s) is how long to wait for `completeDeferred()`. After that the reply is `{"req":...,"rslt":"fail","error":"timeout"}` (and the optional timeout function is called); a later `completeDeferred()` is ignored. The web server keeps the connection open meanwhile - a connection waiting for a deferred reply isn't idle.
+- **Main task only:** call `deferResponse()` and `completeDeferred()` on the main task (from the handler and from `loop()`). Work done in another task hands its result back to `loop()`, which completes the reply.
+- **Late or orphaned replies:** `completeDeferred()` returns false if the request is no longer pending (e.g. it timed out). If the client has gone (e.g. an HTTP client disconnected), the reply is discarded.
+- **A task for the work:** if the work is done in a task, give it a priority below the main task's (or pin it to the other core). At the same priority as the main task and not pinned, a CPU-bound task held the main task off for up to 300 ms at a time (ESP-IDF doesn't reliably time-slice equal-priority tasks when one is pinned and the other isn't). A task that reads or writes files needs its stack in internal RAM; one that doesn't can have it in PSRAM (`xTaskCreatePinnedToCoreWithCaps`, deleted with `vTaskDeleteWithCaps` from another task).
 
 ---
 

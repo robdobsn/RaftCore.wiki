@@ -7,6 +7,7 @@
 ## What it provides
 
 - ASCII command entry: type `subscription?topic=devjson&rateHz=10` + Enter.
+- Deferred responses: an endpoint that replies later (e.g. `devman/cmdraw`, `devman/typefile/check`, `datalog?action=start`) can defer its reply, which is written when it is ready - so other commands' replies can come first. Replies include the request, so they can be matched.
 - Binary channel multiplexed on the same UART using `ProtocolOverAscii` (MSB-set bytes carry framed binary; MSB-clear bytes are user input).
 - Registers a [Comms Channel](CommsChannels) so the binary side participates fully in the channel system.
 - XON/XOFF flow control hint via `getXonXoff()`.
@@ -31,7 +32,7 @@
 | `enable` | `false` | Master switch |
 | `uartNum` | `0` | ESP32 UART number |
 | `baudRate` | `115200` | Baud rate |
-| `rxBuf` / `txBuf` | `1024` / `4096` | UART driver buffer sizes |
+| `rxBuf` / `txBuf` | `1024` / `4096` | Driver buffer sizes (UART, or USB-Serial-JTAG) |
 | `crlfOnTx` | `true` | Send CRLF on tx line endings |
 | `protocol` | `"RICSerial"` | Protocol codec attached to the binary side |
 
@@ -60,6 +61,7 @@ Sent from another SysMod with `getSysManager()->sendCmdJSON("SerialConsole", ...
 - This is the recommended way to test Raft REST endpoints during bring-up — no network required.
 - Logging output (`LOG_I` etc.) shares the same port; the binary protocol uses MSB-set bytes so it does not collide with log text.
 - On a USB-Serial-JTAG console SerialConsole installs the USB-Serial-JTAG driver (with `rxBuf` / `txBuf` as its ring sizes) and an ESP-IDF log hook that writes to it.
+- **Large replies on USB-Serial-JTAG.** The driver takes a write whole or not at all, so a reply larger than the transmit ring (`txBuf`) used to be lost. Replies are now written in pieces of up to 1 KB without waiting; what doesn't fit is kept (in PSRAM, up to 64 KB) and written from `loop()` as the host reads, and later console output queues behind it, so the main loop is never held up and replies arrive whole (e.g. a 9.5 KB `devman/typefile/check` reply). If more than 64 KB is waiting (nothing on the host is reading), further output is dropped and a warning logged. Log lines from other tasks write to the port directly, so one can appear between the pieces of a large reply. (On a UART console, replies are written by `uart_write_bytes`, which waits for room.)
 - **When nothing on the host is reading the USB port** (no terminal has it open), the driver's transmit ring fills and stays full. Each console write then waits up to 10 ms (`RAFT_LOGGER_USB_JTAG_WRITE_TIMEOUT_MS`) and the text is dropped. In RaftCore versions after 1.58.1, once a write has timed out, later writes don't wait (and are dropped) until one succeeds again. A burst of log lines therefore costs one wait rather than 10 ms per line on the logging task, which is often the main loop. When a host starts reading again, output resumes with no lines lost after that point.
   - In RaftSysMods versions after 1.23.1 the ESP-IDF log hook writes through the same code (`LoggerCore::writeToConsole()`), so this applies to ESP-IDF logging as well as Raft logging.
   - Main-loop timing measured with a terminal attached can differ from timing with nothing reading the port, so measure both.

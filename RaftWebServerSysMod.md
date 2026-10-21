@@ -8,6 +8,7 @@
 
 - **HTTP server** on a configurable port with a configurable REST API path prefix.
 - **REST API bridge** — every endpoint registered via `RestAPIEndpointManager::addEndpoint()` is reachable as `GET/POST/PUT/DELETE <prefix>/<endpoint>...`.
+- **Deferred responses** — a GET endpoint may [defer its reply](RaftRestAPIEndpoints#deferred-responses-long-running-requests); the response (and its headers, which include the length) is sent when the endpoint completes it, and the connection isn't timed out as idle meanwhile (the deferral's own timeout, at most 60 s, and the 5-minute connection limit still apply). A file upload's chunks are written to the file system in the web server's loop, which holds it up (13-42 ms per chunk measured on an ESP32-S3).
 - **Static file serving** from any mounted file system (LittleFS / SPIFFS / SD).
 - **WebSocket channels** — each entry in the `websockets` array becomes one or more comms channels using a chosen protocol codec.
 - **`webcerts` REST endpoint** for uploading TLS certificates.
