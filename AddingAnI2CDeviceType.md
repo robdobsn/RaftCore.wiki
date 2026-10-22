@@ -218,7 +218,7 @@ Optional fields for identification:
 |---|---|
 | `identPriority` | Integer from -128 to 127 (default 0). Records at the same address are tried in descending `identPriority`, then descending detection strength, then in key order. Use it where the order between two records matters |
 | `probeOnly` (or the older `excludeFromAddrMap`) | The record isn't identified by its address: an identification hook that probes the device adopts it (e.g. RSAO devices). Its addresses aren't reserved or prioritised for scanning |
-| `deviceTypeId` | The ID the device reports when an identification hook probes it, in that hook's own numbering (e.g. the RSAO WHOAMI response), as a number or a string such as `"0x0084"`. A hook finds the record with `deviceTypeRecords.getRecordByHwTypeId()` |
+| `hwTypeId` | The ID the device reports when an identification hook probes it, as `"<scheme>:<value>"` in that scheme's canonical form, e.g. `"rsao:0x0084"` for the RSAO WHOAMI response (see [Hardware type ID schemes](DeviceTypeRecordFormat#hardware-type-id-schemes)). A hook finds the record with `deviceTypeRecords.getRecordByHwTypeId()` |
 
 The generator also warns when a key appears in more than one catalogue file (the later file's record replaces the earlier one). In a catalogue file (`{"devTypes": {...}}`, e.g. a SysType's `DevTypes.json`) records are written as `"HDC1080": { ... }` inside `"devTypes"`.
 

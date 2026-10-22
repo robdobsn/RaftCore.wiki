@@ -28,7 +28,7 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 | `probeOnly` (or `excludeFromAddrMap`) | bool | no | `true` keeps the record out of the address → type map, the reserved addresses and the scan-priority lists, so it is never matched by address. Such a record can only be selected by a [custom identification handler](I2CDeviceIdentificationAndPolling#custom-device-identification) (used for Robotical RSAO devices) |
 | `identPriority` | number | no | -128 to 127, default 0. Records at the same address are tried in descending `identPriority`, then descending detection strength (the number of bits `detectionValues` compares - none for a record without detection), then in catalogue order; the first whose detection matches wins |
 | `scanWhilePolled` | boolean | no | Default `true`. `false`: while the device is online and polled, the bus scanner doesn't probe its address, however slowly it's polled; its presence comes from its polls (it goes offline after 3 failed polls). For a device that a scan probe disturbs: the SCD30 stops producing data when probed every few seconds. Normally a device polled less often than once a second is also probed, so its removal is seen quickly |
-| `deviceTypeId` | string or number | no | Hardware type ID: the ID the device reports when an identification hook probes it, in that hook's own numbering (e.g. the RSAO WHOAMI response), such as `"0x0084"`. Looked up with `deviceTypeRecords.getRecordByHwTypeId()`. Each ID should belong to one record: the build warns about an ID used by more than one record (lookups find the first), and a device type file record with an ID another record already uses is rejected |
+| `hwTypeId` | string | no | Hardware type ID: the ID the device reports when an identification hook probes it, as `"<scheme>:<value>"` - the scheme names the hook's numbering (see [Hardware type ID schemes](#hardware-type-id-schemes)), e.g. `"rsao:0x0084"`. Matched exactly, so the value must be written in the scheme's canonical form. Looked up with `deviceTypeRecords.getRecordByHwTypeId()`. Each ID should belong to one record: the build warns about an ID used by more than one record (lookups find the first), and a device type file record with an ID another record already uses is rejected. `deviceTypeId`, its old name (a number with no scheme), is an error from RaftCore 1.60.0 |
 | `disable` | bool or string | no | `true`: the record starts disabled (not used for identification); `"claim"`: disabled, but its addresses stay claimed (reserved, and identification hooks aren't run there). A later catalogue file can disable an earlier file's record with an entry that has only this field, e.g. `"VCNL4040": {"disable": true}` |
 | `_notes` | string | no | Human-readable notes (ignored by the build system) |
 | `devInfoJson` | object | yes | Device information and binary format description — see [devInfoJson](#devinfojson) |
@@ -48,6 +48,16 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 ```
 
 ---
+
+### Hardware type ID schemes
+
+`hwTypeId` is `"<scheme>:<value>"`: the scheme is `[a-z][a-z0-9-]{0,15}`, the value one or more printable ASCII characters other than space, 64 characters at most in all. RaftCore checks only this syntax and compares IDs exactly; each scheme defines one canonical form for its values, used by its records and by its hook when it looks an ID up. A new identification hook adds its scheme here.
+
+| Scheme | Hook | Canonical value | Example |
+|-|-|-|-|
+| `rsao` | Axiom `RSAOSysMod` (the RSAO WHOAMI response, register 0x00) | `0x` and 4 upper-case hex digits | `rsao:0x008F` |
+
+A record with an `hwTypeId` can be supplied by a [device type file](DeviceManagerSettings#device-type-file) like any other: a hook that looks IDs up with `getRecordByHwTypeId()` (as the RSAO hook does) then identifies devices of that type with no firmware change.
 
 ## Detection Values
 
