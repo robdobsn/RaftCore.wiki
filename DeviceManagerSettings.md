@@ -29,6 +29,10 @@ Limits for device type records added at runtime (extended records - e.g. the rec
 |-|-|-|-|-|
 | `maxExtendedRecords` | Most extended records | int | 256 with PSRAM, 32 without | `64` |
 | `maxExtendedBytes` | Most bytes used by extended records | int | 262144 with PSRAM, 20480 without | `40000` |
+| `runtimeDecoders` | When a record with no compiled decoder gets its [runtime decoder](DeviceTypeRecordFormat#runtime-decoding): `onIdentify` (when a device of the type is first identified - checked when the record is added), `atLoad` (when the record is added) or `off` (never: only clients decode its data) | string | `onIdentify` | `"off"` |
+| `maxDecoderBytes` | Most bytes runtime decoders may use; `-1` for no limit (beyond `RAFT_RUNTIME_DECODE_MAX_DECODERS` decoders) | int | no limit with PSRAM, 8192 without (about 8 typical decoders) | `4096` |
+
+A runtime decoder takes about 1 KB (internal RAM without PSRAM). With `onIdentify` only the types of devices actually present have one, so a board with a large type file and a few devices pays for a few. A decoder that can't be made when it's needed (`maxDecoderBytes` used up, or no decoder slot free) is logged, and `devman/typeinfo` reports `runtimeFailed` with the reason: the device is still identified and polled, and clients still decode its data.
 
 A record that would exceed either limit is not added: a static device whose record isn't added has no device type, and an error is logged. A static device whose record has the same key (`type`) as one already added but different content (for example a different data size) is also not added - give it a distinct `type`.
 

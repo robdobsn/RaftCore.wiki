@@ -63,7 +63,7 @@ The bus runs in a dedicated FreeRTOS task. These parameters control its scheduli
 |-----------|------|---------|-------------|
 | `taskCore` | int | 1 | CPU core to pin the task to (`0` or `1`). |
 | `taskPriority` | int | driver default | FreeRTOS task priority. |
-| `taskStack` | int | driver default | Task stack size in bytes. |
+| `taskStack` | int | 5500 | Task stack size in bytes (data subscribers decode on this task). |
 
 ### Loop Timing Parameters
 

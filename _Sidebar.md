@@ -6,7 +6,6 @@
 - [Writing Your First SysMod](WritingYourFirstSysMod)
 - [Adding a Comms Channel](AddingACommsChannel)
 - [Adding an I2C Device Type](AddingAnI2CDeviceType)
-- [PlatformIO / Arduino](PlatformIOArduinoQuickStart)
 
 **Scaffolding & Building**
 - [Raft CLI](RaftCLI)

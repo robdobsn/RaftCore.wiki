@@ -750,8 +750,9 @@ A record with no compiled decoder - a new record from a [device type file](Devic
 - **Custom decode code** (`resp.c`) is run by the code interpreter, in firmware built with `RAFT_RUNTIME_DECODE_CODE` as well (off by default). It gives what the build's compiled code gives: the code means what it means in C++ (32-bit `int` and `float`, a literal such as `16.0` is a `double`). Without the interpreter such a record has no on-device decoder: raftjs and the WebUI decode its data; DataLogger CSV, RaftROS and named values don't.
 - **Init code** (`initCode`) in a type file record is run by the same interpreter (see [Computed init values](#computed-init-values-initcode)).
 - Code the interpreter doesn't accept (function calls, undeclared names, `?:`) is refused, and the record has no on-device decoder. A loop that doesn't end is stopped.
-- `devman/typeinfo` reports where a record's decoder comes from: `"decoder": "compiled"`, `"runtime"` or `"none"`.
-- At most `RAFT_RUNTIME_DECODE_MAX_DECODERS` (default 64) records have runtime decoders.
+- **When the decoder is made:** by default when a device of the type is first identified, so only the types present use memory for one (about 1 KB each); the record is checked when it is added. A record with custom decode code gets its decoder when it is added. See `typeTable` `runtimeDecoders` and `maxDecoderBytes` in [DeviceManager Settings](DeviceManagerSettings#typetable).
+- `devman/typeinfo` reports where a record's decoder comes from: `"decoder": "compiled"`, `"runtime"`, `"runtimePending"` (it will be made when a device of the type is identified), `"runtimeFailed"` (it couldn't be made - `decoderProblem` says why) or `"none"`.
+- At most `RAFT_RUNTIME_DECODE_MAX_DECODERS` (default 64) types have runtime decoders.
 - An attribute list position given as a list (`"at": [3, 0]`) assembles those bytes into the value.
 
 ---
