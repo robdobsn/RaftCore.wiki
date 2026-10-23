@@ -94,6 +94,7 @@ Every DeviceManager REST endpoint has a C++ equivalent, for SysMods that manage 
 | bus `getBusDevicesIF()->requestReInit(address, doneFn)` | `devman/reinit` | Runs the init steps again on the bus task; devconfig settings are then applied again |
 | bus `getBusDevicesIF()->setDevicePollingEnabled(address, enabled)` | `devman/devenable` | The REST endpoint also keeps the setting while the device is offline |
 | bus `getBusDevicesIF()->getIdentInfoJson(address)` | `devman/identinfo` | |
+| bus `getBusDevicesIF()->getIdentState(address, state, attempts)` | - | The state (`BusIdentState`) and the consecutive attempts with that outcome, without building JSON: cheap enough to call for every device several times a second (e.g. status LEDs). False if the bus doesn't support it (RaftCore 1.62.0, RaftI2C 1.24.0) |
 
 A change to the device type records themselves (added, replaced or removed records) is applied by a restart: edit the type file, call `markTypeFileChanged()`, and restart when convenient. A type's policy can be changed at once.
 
