@@ -699,7 +699,7 @@ The same status with the fields of the device library endpoint of the feature/de
 
 ### Description:
 
-Identifies devices again. A device that is identified keeps its type, and is polled as before, until a different result is known: if the same type matches nothing changes (it isn't initialised again); if another type matches it is initialised and reported as `TypeChanged`; if nothing matches it is reported as `Lost`. A device that isn't identified is tried at once. Devices identified by an identification hook (e.g. Robotical RSAOs) are only identified again when asked for by `deviceid`.
+Identifies devices again. A device that is identified keeps its type, and is polled as before, until a different result is known: if the same type matches nothing changes (it isn't initialised again); if another type matches it is initialised and reported as `TypeChanged`; if nothing matches it is reported as `Lost`. A device that isn't identified is tried at once. Devices identified by an identification hook (e.g. Robotical RSAOs) are identified again by the hook, which probes them, as other devices are (RaftI2C 1.22.0 and later; before that, only when asked for by `deviceid`).
 
 ### URL Parameters (one of):
 
@@ -732,7 +732,7 @@ Identifies devices again. A device that is identified keeps its type, and is pol
 
 ### Description:
 
-Sets a device type's policy at runtime, and identifies the devices it affects again: devices identified as the type if it is no longer enabled (they become another type, or `Lost`), and devices identified as a type it now outranks if it is enabled. Unidentified devices are tried again at once.
+Sets a device type's policy at runtime, and identifies the devices it affects again: devices identified as the type if it is no longer enabled (they become another type, or `Lost`), and devices identified as a type it now outranks if it is enabled. Unidentified devices are tried again at once. This includes devices identified by an identification hook (e.g. a Robotical RSAO type that is disabled is `Lost` at once - RaftI2C 1.22.0 and later); a hook-identified device is never treated as outranked by an address-based type.
 
 ### URL Parameters:
 
@@ -803,7 +803,7 @@ How a bus device is being identified.
 ### Example Response:
 
 ```json
-{"req":"devman/identinfo?deviceid=1_229","deviceID":"1_229","ident":{"online":"online","state":"identified","attempts":0,"nextInMs":0,"dtIdx":1,"polled":true,"reverify":false,"reident":false,"candidates":[{"dtIdx":1,"key":"VL6180"},{"dtIdx":2,"key":"VL53L0X"}],"hook":true},"rslt":"ok"}
+{"req":"devman/identinfo?deviceid=1_229","deviceID":"1_229","ident":{"online":"online","state":"identified","attempts":0,"nextInMs":0,"dtIdx":1,"polled":true,"reverify":false,"reident":false,"hookDeclined":false,"candidates":[{"dtIdx":1,"key":"VL6180"},{"dtIdx":2,"key":"VL53L0X"}],"hook":true},"rslt":"ok"}
 ```
 
 | Field | Meaning |
@@ -815,6 +815,7 @@ How a bus device is being identified.
 | `dtIdx` | The type it is identified as (omitted, or invalid, if none) |
 | `polled` | It is being polled (false while polling is stopped with `devman/devenable`) |
 | `reverify`, `reident` | Its type is being checked after a poll error, or it is waiting to be identified again |
+| `hookDeclined` | The identification hook has said twice that it isn't its device, so it isn't offered to the hook again (the hook's probe can change an ordinary device) until it goes offline and comes back, it is asked for with `devman/reident?deviceid=`, or the hook's claims change. Records are still tried (RaftI2C 1.22.0 and later) |
 | `candidates` | The types tried at its address, in the order they are tried |
 | `hook` | An identification hook is registered for its address |
 

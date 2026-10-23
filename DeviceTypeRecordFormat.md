@@ -29,6 +29,7 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 | `identPriority` | number | no | -128 to 127, default 0. Records at the same address are tried in descending `identPriority`, then descending detection strength (the number of bits `detectionValues` compares - none for a record without detection), then in catalogue order; the first whose detection matches wins |
 | `scanWhilePolled` | boolean | no | Default `true`. `false`: while the device is online and polled, the bus scanner doesn't probe its address, however slowly it's polled; its presence comes from its polls (it goes offline after 3 failed polls). For a device that a scan probe disturbs: the SCD30 stops producing data when probed every few seconds. Normally a device polled less often than once a second is also probed, so its removal is seen quickly |
 | `hwTypeId` | string | no | Hardware type ID: the ID the device reports when an identification hook probes it, as `"<scheme>:<value>"` - the scheme names the hook's numbering (see [Hardware type ID schemes](#hardware-type-id-schemes)), e.g. `"rsao:0x0084"`. Matched exactly, so the value must be written in the scheme's canonical form. Looked up with `deviceTypeRecords.getRecordByHwTypeId()`. Each ID should belong to one record: the build warns about an ID used by more than one record (lookups find the first), and a device type file record with an ID another record already uses is rejected. `deviceTypeId`, its old name (a number with no scheme), is an error from RaftCore 1.60.0 |
+| `hwProbeEffects` | object | no | What identification hooks' probes do to the device, keyed by scheme, e.g. `{"rsao":{"effect":"none","basis":"bench"}}` - see [Hardware probe effects](#hardware-probe-effects). Checked, but not compiled into the firmware; read by tooling |
 | `disable` | bool or string | no | `true`: the record starts disabled (not used for identification); `"claim"`: disabled, but its addresses stay claimed (reserved, and identification hooks aren't run there). A later catalogue file can disable an earlier file's record with an entry that has only this field, e.g. `"VCNL4040": {"disable": true}` |
 | `_notes` | string | no | Human-readable notes (ignored by the build system) |
 | `devInfoJson` | object | yes | Device information and binary format description — see [devInfoJson](#devinfojson) |
@@ -55,9 +56,25 @@ Each key inside the top-level `"devTypes"` object is a **device type key**, the 
 
 | Scheme | Hook | Canonical value | Example |
 |-|-|-|-|
-| `rsao` | Axiom `RSAOSysMod` (the RSAO WHOAMI response, register 0x00) | `0x` and 4 upper-case hex digits | `rsao:0x008F` |
+| `rsao` | Axiom `RSAOSysMod` (the RSAO WHOAMI response, register 0x00) | `0x` and 4 upper-case hex digits | `rsao:0x0122` |
 
 A record with an `hwTypeId` can be supplied by a [device type file](DeviceManagerSettings#device-type-file) like any other: a hook that looks IDs up with `getRecordByHwTypeId()` (as the RSAO hook does) then identifies devices of that type with no firmware change.
+
+### Hardware probe effects
+
+An identification hook probes devices that no record identified, so its probe can reach any chip - including one that has a record which isn't compiled into that unit. `hwProbeEffects` records what each scheme's probe does to the device, keyed by scheme (the same names as in `hwTypeId`):
+
+```json
+"hwProbeEffects": { "rsao": { "effect": "none", "basis": "bench", "note": "lone 0x99 + 9-byte read: no register changed" } }
+```
+
+| Field | Values | Meaning |
+|-|-|-|
+| `effect` (required) | `none`, `readEffect`, `changes`, `unknown` | `readEffect`: the read clears a flag or pops data (transient); `changes`: the probe changes the device's state |
+| `basis` | `bench`, `datasheet`, `source`, `inferred` | How it was found |
+| `note` | string | What the probe does, and the evidence |
+
+RaftCore checks the field (the build and the device type file loader refuse a malformed one) but doesn't keep it: nothing in the firmware reads it, so it costs no flash. It is read by tooling, e.g. to keep a hook's addresses away from chips its probe changes. For the `rsao` scheme the probe is a lone `0x99` followed by a 9-byte read (Axiom's `devdocs/rsao-probe-safety-and-address-selection-plan.md`). From RaftCore 1.61.0.
 
 ## Detection Values
 

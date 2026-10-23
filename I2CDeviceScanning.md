@@ -59,20 +59,20 @@ Unlike simple linear scanning (0x01, 0x02, 0x03...), the I2C scanner uses **prio
 
 1. **Common device addresses**: Addresses that are frequently used by popular I2C devices
 2. **Device type likelihood**: Addresses associated with device types registered in the system
-3. **User boost addresses**: User-specified high-priority addresses via `scanBoost` configuration
+3. **Boost addresses**: high-priority addresses from the `scanBoost` configuration, and those an identification hook sets at runtime (`setScanBoostAddrs()`)
 
 ### Scan Priority Lists
 
-The lists come from the device type records (each record's `scanPriority`, built at runtime so records from the [device type file](DeviceManagerSettings#device-type-file) count too), plus `scanBoost` addresses in the first list:
+The lists come from the device type records (each record's `scanPriority`, built at runtime so records from the [device type file](DeviceManagerSettings#device-type-file) count too), plus the boost addresses in the first list:
 
-- **List 0**: the primary address of each high-priority record, and `scanBoost` addresses
+- **List 0**: the primary address of each high-priority record, and the boost addresses (`scanBoost` and `setScanBoostAddrs()`; a boosted address is scanned in this list only)
 - **List 1**: the other addresses of high-priority records, and medium-priority records
-- **List 2**: every other address that something could claim - a device type record identifies or claims it, the identification hook handles it, or it is a multiplexer address
-- **Background**: addresses nothing can claim (a device there couldn't be identified). They are probed slowly, spread evenly over `backgroundSweepMs` (default 10 s for every such address on the main bus and every slot), and still appear as unidentified elements
+- **List 2**: every other address that something could claim - a device type record identifies or claims it, or it is a multiplexer address
+- **Background**: every other address, including those only an identification hook handles. They are probed slowly, spread evenly over `backgroundSweepMs` (default 10 s for every such address on the main bus and every slot). A device found there is identified as anywhere else - records first, then the hook if it handles the address - or appears as an unidentified element
 
 List 0 is scanned a whole slot position at a time. After each run of list 0, list 1 scans a chunk of (its size / 3) addresses and list 2 a chunk of (its size / 9), fractions carried over. Each list gets the same share of probes as if it were scanned whole every 3 or 9 runs of list 0, but a list-0 address comes round again after one chunk of each lower list rather than after a whole lower list.
 
-An identification hook declares the addresses it handles with `setNewDeviceIdentAddrRanges()` (Robotical RSAOs: the default address and the assignable range). A hook that doesn't declare any is taken to handle every address, so nothing goes to the background sweep.
+An identification hook declares the addresses it handles with `setNewDeviceIdentAddrRanges()` (a hook that declares none handles every address). Handling an address doesn't make it scanned often: the hook boosts the addresses where it expects its devices with `setScanBoostAddrs()`, and the rest of its addresses are covered by the background sweep. Robotical's Axiom RSAO support, for example, handles 0x0F and 0x10-0x6F minus its excluded ranges, and boosts 0x0F and its first-choice module addresses: a module there is found in about 2 s, and one elsewhere within the 10 s sweep. (RaftI2C 1.23.0 and later; before that, every address the hook handled was in list 2.)
 
 ### Benefits of Priority Scanning
 

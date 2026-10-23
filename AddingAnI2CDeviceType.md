@@ -257,6 +257,8 @@ With the firmware running and the sensor wired to one of the I²C buses configur
 
 See [Device Manager REST API](DeviceManagerRESTAPI) for the full endpoint set.
 
+4. **Identification probes** — if the device's addresses are ones an identification hook covers (on Axiom, the RSAO check at 0x0F-0x6F), record what that hook's probe does to it in `hwProbeEffects` ([Hardware probe effects](DeviceTypeRecordFormat#hardware-probe-effects)). For the RSAO probe: dump the registers and take a reading, send `devman/cmdraw?deviceid=<id>&hexWr=99&numToRd=9`, then dump and read again and compare. Use the datasheet (what register 0x99, or 0x19 if the chip ignores bit 7, and the next 8 are) or the firmware source for a microcontroller-based board where a bench test isn't possible.
+
 ---
 
 ## Step 9 — (Optional) Adding actions
