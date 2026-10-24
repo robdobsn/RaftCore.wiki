@@ -22,7 +22,7 @@
 | `reportList`  | A list of system modules to include in monitoring reports.  | array of strings  | `[]` (empty list)  | `["Module1", "Module2"]`  |
 | `rebootAfterNHours`  | Automatically reboots the system after a specified number of hours.  | integer  | `0` (disabled)  | `24`  |
 | `rebootIfDiscMins`  | Reboots the system if it has been disconnected from the network for a specified number of minutes.  | integer  | `0` (disabled)  | `60`  |
-| `pauseWiFiforBLE`  | Pauses WiFi when Bluetooth (BLE) is connected.  | boolean  | `false`  | `true`  |
+| `pauseWiFiforBLE`  | Pauses WiFi while there is a Bluetooth (BLE) session: a connected central that has sent a command (one that connects and sends nothing, such as the Windows Bluetooth stack refreshing its cache, doesn't pause it).  | boolean  | `false`  | `true`  |
 | `serialNo`  | The system's serial number, stored in NVS.  | string  | `""` (empty string)  | `"1234-5678"`  |
 | `altHwPrefix`  | An alternate prefix for hardware revision reporting.  | string  | `""` (empty string)  | `"RevA"`  |
 

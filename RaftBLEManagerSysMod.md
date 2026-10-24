@@ -16,7 +16,7 @@ The two roles can be enabled independently:
 
 | Role | Config | Purpose |
 |---|---|---|
-| Peripheral | `peripheral: 1` (default) | Advertise; accept one connection from a phone / browser / dongle; expose the command-response GATT service. |
+| Peripheral | `peripheral: 1` (default) | Advertise; serve one central (phone / browser / dongle) at a time, with a second connection accepted while one is connected (see [Connections](#connections)); expose the command-response GATT service. |
 | Central | `central: 1` | Scan continuously for advertisements (passive or active); decode known formats (e.g. BTHome) and forward to a [Bus](I2CBus) named by `busConnName`. Outbound connections from the central are not currently supported. |
 
 ## SysType configuration
@@ -64,7 +64,21 @@ In peripheral mode `BLEManager` performs the standard NimBLE flow:
 5. Pump inbound writes into the comms channel and dispatch outbound `CommsChannelMsg` traffic over notifications or indications (`sendUseInd`).
 6. Track RSSI and connection state; expose them via [named values](#named-value-access) and `getStatusJSON()`.
 
-Only one connection at a time is supported in peripheral mode. The advertising name is built from the system's friendly name (or `getSystemName()` / `getSystemUniqueString()` if that is unset) — see `BLEManager::getAdvertisingInfo()`.
+One central is served at a time - see [Connections](#connections). The advertising name is built from the system's friendly name (or `getSystemName()` / `getSystemUniqueString()` if that is unset) — see `BLEManager::getAdvertisingInfo()`.
+
+### Connections
+
+A central can connect without wanting a session. The Windows Bluetooth stack, for example, connects every few seconds for about 3.5 s, probably to refresh its cache of the device's services, after a browser has used the device. If the peripheral stopped advertising while connected, as it used to, a browser looking for it would only see it between those visits. So, with `maxConns` 2 (the default):
+
+- The device keeps advertising while fewer than two centrals are connected.
+- A connection becomes the **session** when it sends its first command. The comms channel sends on the session's connection.
+- If the second connection sends a command, it becomes the session and the first is disconnected (the newest central that talks wins). Two clients on different devices that both reconnect when they lose the connection would take it from each other in turn.
+- While two centrals are connected, one that has sent no command for `idleConnDropMs` (default 8 s) after connecting is disconnected.
+- A second subscription to the response characteristic doesn't change the session's.
+
+All the apps on one computer share its connection to a device (Windows does this, and Chrome between tabs), so a second connection only comes from a second computer or phone. A Windows cache visit and a browser on the same PC share one connection, which becomes the session when the browser sends its first command.
+
+Only a session counts as connected for the `conn` [named value](#named-value-access) and for SysManager's `pauseWiFiforBLE`: a central that connects and sends nothing doesn't pause WiFi. `maxConns` 1 keeps the previous behaviour (no advertising while connected). NimBLE's `CONFIG_BT_NIMBLE_MAX_CONNECTIONS` must be at least `maxConns`.
 
 ### GATT service layout
 
@@ -134,7 +148,7 @@ Other SysMods (and the standard BLE services) read live state from `BLEManager` 
 | Name | Meaning |
 |---|---|
 | `R` / `r` | Latest cached RSSI in dBm (refreshed every 2 s while connected). |
-| `C` / `c` | `1` if a central is connected, else `0`. |
+| `C` / `c` | `1` if there is a session (a connected central that has sent a command), else `0`. |
 
 These are convenient for cross-SysMod logic — e.g. a power-management SysMod that switches a sensor to low-rate mode while no BLE central is connected.
 
@@ -145,14 +159,14 @@ Endpoints are added in `BLEManager::addRestAPIEndpoints()`:
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `blerestart` | GET | Tear down and re-initialise the BLE stack. Useful after a configuration change without rebooting. |
-| `bledisconnect` | GET | Force-disconnect the active central. Useful from automated test rigs. |
+| `bledisconnect` | GET | Force-disconnect every connected central. Useful from automated test rigs. |
 | `bleconfig` | POST | Apply a partial configuration update at runtime (e.g. tweak `connIntvPrefMs`). |
 
 Request/response details follow the standard [REST API conventions](RaftRestAPIEndpoints).
 
 ## Status and diagnostics
 
-`getStatusJSON()` reports advertising name, connection state, RSSI, MTU, the negotiated connection parameters and the queue occupancy. `getDebugJSON()` adds counters from `BLEManStats` — frames in/out, indication ACK timeouts, queue rejections, etc. Visible at runtime via `sysmoddebug/BLEMan` if [LogManager](RaftLogManagerSysMod) is enabled.
+`getStatusJSON()` reports advertising name, connection state, RSSI, MTU, the negotiated connection parameters and the queue occupancy; while connected, `sess` (1 if there is a session) and `nConn` (centrals connected). `getDebugJSON()` adds counters from `BLEManStats` — frames in/out, indication ACK timeouts, queue rejections, etc. Visible at runtime via `sysmoddebug/BLEMan` if [LogManager](RaftLogManagerSysMod) is enabled.
 
 ## Throughput and tuning
 

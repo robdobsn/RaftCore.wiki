@@ -20,6 +20,8 @@
 | `outQResvNonPub`  | Number of queue slots reserved for non-publish messages. Publish messages are only queued if at least this many slots remain free, ensuring command responses and other high-priority messages are not blocked. Set to 0 to allow publish to use the full queue. A value >= `outQSize` effectively prevents publish messages from being queued.  | `int`  | `10`  |  |
 | `llPacketTimePref`  | Preferred Link Layer packet time (in microseconds).  | `int`  | `2500`  |  |
 | `llPacketLengthPref`  | Preferred Link Layer packet length.  | `int`  | `251`  |  |
+| `maxConns`  | Centrals connected at once (1 or 2). With 2 the device keeps advertising while one is connected, and the connection that sends a command is the session; with 1 it doesn't advertise while connected. See [Connections](RaftBLEManagerSysMod#connections).  | `int`  | `2`  | NimBLE's `CONFIG_BT_NIMBLE_MAX_CONNECTIONS` must be at least this |
+| `idleConnDropMs`  | While two centrals are connected, one that has sent no command this long after connecting is disconnected (0: never).  | `int`  | `8000`  |  |
 | `advIntervalMs`  | BLE advertising interval (in milliseconds). Selecting a longer advertising interval reduces power consumption which can be important when running on batteries.  | `int`  | `0` (uses NimBLE default)  |   |
 | `advManufID`  | BLE advertising manufacturer ID  | `string`  | `0x004c` (Espressif)  |   |
 | `advManufData`  | BLE advertising manufacturer data  | `string`  | `0x123456`  | Hex data is added to the manufacturer data field after ID. |
