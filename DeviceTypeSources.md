@@ -132,6 +132,7 @@ python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore --select sys
 ```
 
 - The file is minified, without `_notes`, within the 64 KB limit (`--max-bytes`).
+- The file says what it was made from, in a top-level `_sources` entry that the device ignores: the sources that supplied a record (a git source with the commit its `ref` resolved to, RaftCore's records with RaftCore's version, a path source with its path) and the `typeFile` selection. So a file read back from a device (`raft devtypes pull`, or the Device Types app) shows how to make it again. `devman/typepolicy ... save=1` keeps it as it is, so after such a change the file's records can differ from what `_sources` describes.
 - Each record is reported as **new**, an **override** of a compiled record, or **unchanged** - identical to the compiled record, so left out of the file. Policies are reported as **policy**.
 - Records with data but no compiled decoder are listed: new records, and overrides whose response layout differs from the compiled record's. Firmware with runtime decoding (`RAFT_RUNTIME_DECODE`, the default) decodes them on the device from their attributes; a record with custom decode code (`resp.c`) is decoded on the device only by firmware with the code interpreter (`RAFT_RUNTIME_DECODE_CODE`); otherwise only raftjs and the WebUI decode it. The report's entries give `noDecoder: true` and `decoder: "runtime"` or `"none"` (custom code); the device reports `runtimePending` for a record whose decoder it will make when a device of the type is identified. A record with its own `initCode` is reported with `initCode: "runtime"` (only firmware with the interpreter runs it) or `"runtime or compiled"` (firmware without it uses the compiled record's).
 - The compiled records are those of the `builtin` selection of the same files, unless `--compiled` gives a catalogue file. For a project that adds records with `DEV_TYPE_JSON_FILES` or `DevTypes.json`, use `--compiled build/<SysType>/raft/DeviceTypeRecords.compiled.json`: the build writes every record it compiles there.
@@ -153,6 +154,27 @@ With `"fsImage": true` in `typeFile`, the build also puts the type file in the S
 - Only a full flash writes it: an OTA update, or `raft flash --no-fs`, leaves the device's file as it is. And flashing the file system image replaces a type file pushed or saved on the device since.
 
 Then upload it as `/local/devlib.new.json`, check it on the device (`devman/typefile/check?file=/local/devlib.new.json` - the device's own rules decide) and apply it (`devman/typefile/apply?file=/local/devlib.new.json`). `raft devtypes push` does these steps.
+
+## In a browser: the catalogue and the Device Types app
+
+RaftCore's [GitHub Pages site](https://robdobsn.github.io/RaftCore/) publishes the records of each release (from v1.59.0) and of `main`, built by the `pages.yml` workflow with `AssembleDeviceTypes.py --pages`:
+
+| Path | Contents |
+|-|-|
+| `devtypes/index.json` | The versions published (`main` first, then releases, newest first) and the latest release |
+| `devtypes/<version>/catalogue.json` | Each record's key, file, SHA-256 and a summary (name, manufacturer, class, addresses, hardware type ID, whether it has data, custom decode code or init code), and the RaftCore version and record format |
+| `devtypes/<version>/records/<Key>.json` | Each record file, as it is in RaftCore |
+| `devtypes/<version>/DeviceTypeRecords.json` | All of them in one file |
+
+The [Device Types app](https://robdobsn.github.io/RaftCore/devtypes/app/) (raftjs `apps/devtypes`) reads it. In the app you can:
+
+- browse and search the records (by name, manufacturer, class or I2C address);
+- connect to a device by Bluetooth or USB serial (Chrome or Edge), and see the devices it has found (with catalogue records for addresses it couldn't identify), the types it knows and its type file;
+- build a type file from RaftCore's records, git sources on GitHub (read at the commit their `ref` resolves to) and record files on your computer, as a `DeviceTypeSources.json` describes them. A project's `DeviceTypeSources.json` and lock can be imported, and give the same type file as `raft devtypes typefile`;
+- push the file to the device (upload, the device's check, apply, restart, verify), as `raft devtypes push` does, and read the device's file back;
+- download the setup as a project: `DeviceTypeSources.json` (as `typeFile`, or `builtin` to compile the records in), its lock, local record files and `devlib.json`.
+
+A page on `https` can't open a WebSocket to a device on your network, so the hosted app has no WiFi connection. Run the app on your computer (`npm start` in `apps/devtypes`, served on `localhost`) to use WiFi. The same logic is in raftjs for other apps (`buildTypeFile`, `resolveDeviceTypeSelection`, `RaftCoreCatalogue`, `readGitHubSource`, `DeviceTypeFileManager`), and is kept the same as the Python by shared test vectors (`scripts/tests/typefile_vectors.json`, `selection_vectors.json`).
 
 ## raft CLI
 

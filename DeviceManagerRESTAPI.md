@@ -651,6 +651,7 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
     "records": 1, "maxRecords": 256, "bytes": 1015, "maxBytes": 262144,
     "maxFileBytes": 65536,
     "identReady": true,
+    "raftCore": "1.62.0", "recordFormat": 1, "decode": {"attrs": true, "code": false},
     "rslt": "ok"
 }
 ```
@@ -669,6 +670,7 @@ Reports what was done with the [device type file](DeviceManagerSettings#device-t
 | `runtimeDecoders`, `decoders`, `decodersFailed`, `decoderBytes`, `maxDecoderBytes` | When runtime decoders are made (`typeTable` `runtimeDecoders`), how many have been made, how many couldn't be when needed, the bytes they use and the limit (`-1`: none) |
 | `identReady` | Devices are being identified (the file has been loaded, or its timeout has passed) |
 | `restartRequired` | The file on disk differs from the one loaded at startup (or the device has changed it): `devman/typefile/apply` (a restart) is needed to apply it. A client making several changes can restart once, when it chooses |
+| `raftCore`, `recordFormat`, `decode` | The firmware's rules (RaftCore 1.62.0 and later): its RaftCore version, the record format its loader reads (the `formatVersion` of a source's `raftdevtypes.json`), and the on-device decoding built in - `decode.attrs` from a record's attributes (`RAFT_RUNTIME_DECODE`), `decode.code` custom decode and init code (`RAFT_RUNTIME_DECODE_CODE`). A client building a type file for the device uses them to choose records and say which will be decoded on the device |
 | `entries` | (`entries=1`, and in a check) One per entry of the file: `key`, `outcome` (`added`, `replaced`, `unchanged`, `disabled` or `rejected`), `error` (why it was rejected), `warnings`, and `noDecoder: true` for a record with data but no on-device decoder - a new record, or an override whose response layout differs from the compiled record's, in firmware without runtime decoding (or with custom decode code, `resp.c`, which needs the code interpreter). raftjs and the WebUI decode such a record; DataLogger, RaftROS and named values don't. Also `decoder` (`compiled`, `runtime`, `runtimePending` or `none`) for a record with data that was added or replaced: where its on-device decoder comes from |
 
 ### Check response
@@ -765,7 +767,7 @@ Without `save` the policy lasts until the restart. A policy can also be set with
 
 ### Description:
 
-The device type table, a page at a time: each type's index, key, where its record comes from (`base` compiled in, `override` a compiled record replaced by the type file, `extended` added at runtime) and its policy. `generation` increases whenever the table changes.
+The device type table, a page at a time: each type's index, key, where its record comes from (`base` compiled in, `override` a compiled record replaced by the type file, `extended` added at runtime) and its policy. `generation` increases whenever the table changes. A type a system device expects (`expectType`) has `"protected":true`: it can't be overridden or disabled (RaftCore 1.62.0 and later).
 
 ### URL Parameters:
 
