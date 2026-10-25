@@ -39,7 +39,7 @@ python3 -m pip install esptool
 | `raft new <folder>` | `raft n` | Scaffold a new Raft app |
 | `raft build` | `raft b` | Build the firmware |
 | `raft run` | `raft r` | Build, flash and monitor |
-| `raft flash` | `raft f` | Flash without rebuilding |
+| `raft flash` | `raft f` | Flash without rebuilding (or from a browser: the [Raft Flasher](https://robdobsn.github.io/RaftCore/flash/), below) |
 | `raft monitor` | `raft m` | Serial monitor |
 | `raft debug <args>` | `raft d` | Debug over IP |
 | `raft ota <ip>` | `raft o` | Over-the-air firmware update |
@@ -49,6 +49,16 @@ python3 -m pip install esptool
 | `raft libs` | `raft l` | Fetch Raft libraries into `raftdevlibs/` for local development |
 
 Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysType>` to select a specific SysType.
+
+## Flashing from a browser
+
+The [Raft Flasher](https://robdobsn.github.io/RaftCore/flash/) (raftjs `apps/flasher`) flashes a build over USB from Chrome or Edge, with no tools installed. Pick the project's `build/<SysType>` folder (or its `flasher_args.json` and `.bin` files), or give the URL of an [ESP Web Tools](https://esphome.github.io/esp-web-tools/) manifest. It writes what `raft flash` writes, where it writes it (from `flasher_args.json`), and:
+
+- shows the app's name, version and build date, and the partition table, and checks each image fits its partition and the build is for the board's chip;
+- flashes everything, the firmware only (keeping the file system, as `raft flash --no-fs`), or the file system image only, optionally erasing the flash first;
+- checks each image after writing it (MD5), then restarts the board.
+
+Writing the file system image replaces the device's files, among them its [device type file](DeviceManagerSettings#device-type-file) and saved device settings.
 
 ## Local development library checkouts
 

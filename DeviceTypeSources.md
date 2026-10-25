@@ -131,7 +131,7 @@ python3 RaftCore/scripts/AssembleDeviceTypes.py --raftcore RaftCore --select sys
     --typefile --out devlib.json [--compiled build/Main/raft/DeviceTypeRecords.json] [--report report.json]
 ```
 
-- The file is minified, without `_notes`, within the 64 KB limit (`--max-bytes`).
+- The file is minified, without `_notes`, within the device's size limit: by default 256 KB if the SysType's `sdkconfig.defaults` (next to its `DeviceTypeSources.json`) enables PSRAM (`CONFIG_SPIRAM=y`), otherwise 64 KB - as the firmware's default `typeFileLimits.maxFileBytes`. `--max-bytes` sets another. `raft devtypes push` uses the limit the device reports.
 - The file says what it was made from, in a top-level `_sources` entry that the device ignores: the sources that supplied a record (a git source with the commit its `ref` resolved to, RaftCore's records with RaftCore's version, a path source with its path) and the `typeFile` selection. So a file read back from a device (`raft devtypes pull`, or the Device Types app) shows how to make it again. `devman/typepolicy ... save=1` keeps it as it is, so after such a change the file's records can differ from what `_sources` describes.
 - Each record is reported as **new**, an **override** of a compiled record, or **unchanged** - identical to the compiled record, so left out of the file. Policies are reported as **policy**.
 - Records with data but no compiled decoder are listed: new records, and overrides whose response layout differs from the compiled record's. Firmware with runtime decoding (`RAFT_RUNTIME_DECODE`, the default) decodes them on the device from their attributes; a record with custom decode code (`resp.c`) is decoded on the device only by firmware with the code interpreter (`RAFT_RUNTIME_DECODE_CODE`); otherwise only raftjs and the WebUI decode it. The report's entries give `noDecoder: true` and `decoder: "runtime"` or `"none"` (custom code); the device reports `runtimePending` for a record whose decoder it will make when a device of the type is identified. A record with its own `initCode` is reported with `initCode: "runtime"` (only firmware with the interpreter runs it) or `"runtime or compiled"` (firmware without it uses the compiled record's).
@@ -149,7 +149,7 @@ With `"fsImage": true` in `typeFile`, the build also puts the type file in the S
 ```
 
 - It is built against every record the build compiles (the selection, `DEV_TYPE_JSON_FILES` and `DevTypes.json`).
-- It goes where the device loads it from: DevMan `typeFile` in SysTypes.json (default `/local/devlib.json`), which must be on `/local/`. DevMan `typeFileLimits.maxFileBytes` is the size limit.
+- It goes where the device loads it from: DevMan `typeFile` in SysTypes.json (default `/local/devlib.json`), which must be on `/local/`. DevMan `typeFileLimits.maxFileBytes` is the size limit (default 256 KB if the SysType's merged `sdkconfig.defaults` enables PSRAM, otherwise 64 KB).
 - A file at the same path in the SysType's FSImage folder is replaced, with a build warning. The SysType needs a file system image (`FS_TYPE` and `FS_IMAGE_PATH` in `features.cmake`).
 - Only a full flash writes it: an OTA update, or `raft flash --no-fs`, leaves the device's file as it is. And flashing the file system image replaces a type file pushed or saved on the device since.
 
@@ -173,6 +173,8 @@ The [Device Types app](https://robdobsn.github.io/RaftCore/devtypes/app/) (raftj
 - build a type file from RaftCore's records, git sources on GitHub (read at the commit their `ref` resolves to) and record files on your computer, as a `DeviceTypeSources.json` describes them. A project's `DeviceTypeSources.json` and lock can be imported, and give the same type file as `raft devtypes typefile`;
 - push the file to the device (upload, the device's check, apply, restart, verify), as `raft devtypes push` does, and read the device's file back;
 - download the setup as a project: `DeviceTypeSources.json` (as `typeFile`, or `builtin` to compile the records in), its lock, local record files and `devlib.json`.
+
+Records from a git source whose decode or init code uses anything outside the decode language are refused in the app, as in a build; such code in local record files is shown as a problem.
 
 A page on `https` can't open a WebSocket to a device on your network, so the hosted app has no WiFi connection. Run the app on your computer (`npm start` in `apps/devtypes`, served on `localhost`) to use WiFi. The same logic is in raftjs for other apps (`buildTypeFile`, `resolveDeviceTypeSelection`, `RaftCoreCatalogue`, `readGitHubSource`, `DeviceTypeFileManager`), and is kept the same as the Python by shared test vectors (`scripts/tests/typefile_vectors.json`, `selection_vectors.json`).
 

@@ -87,7 +87,7 @@ A file of device type records that adds types the firmware doesn't have, overrid
 | `typeFile` | Path of the file; empty for none | string | `DeviceLibrary/devLibFile` if set, otherwise `/local/devlib.json` | `"/local/devtypes.json"` |
 | `typeFileRequired` | A missing file is an error (logged, and reported as state `missing`). Either way the compiled records are used | bool | `false` | `true` |
 | `typeFileTimeoutMs` | If the file hasn't been loaded after this long, devices are identified without it (logged) | int | `10000` | `5000` |
-| `typeFileLimits` | Limits for the file's records: `maxFileBytes`, `maxReadBytes` (one command), `maxSamples` (`pollInfo.s`), `maxRecordRingBytes` (poll result size with timestamp x samples) | object | `65536`, `1024`, `256`, `65536` | `{"maxSamples": 64}` |
+| `typeFileLimits` | Limits for the file and its records: `maxFileBytes` (the file is read into one buffer, in PSRAM where there is any), `maxReadBytes` (one command), `maxSamples` (`pollInfo.s`), `maxRecordRingBytes` (poll result size with timestamp x samples) | object | `262144` with PSRAM, `65536` without (RaftCore 1.62.0 and earlier: `65536`); `1024`, `256`, `65536` | `{"maxSamples": 64}` |
 
 The file has the shape of `DeviceTypeRecords.json`, so a compiled record can be copied into it unchanged ([Device Type Record Format](DeviceTypeRecordFormat)):
 
