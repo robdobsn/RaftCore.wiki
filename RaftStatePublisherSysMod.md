@@ -45,10 +45,13 @@ Here’s the flow for publishing data:
 Subscriptions are created and updated through the `/subscription` REST API endpoint. This allows clients to dynamically subscribe to specific messages based on the publication name, interface, and rate. **All publishing now requires explicit subscription** - there are no pre-configured automatic publications.
 
 - **Subscription Request**: The client sends a request to the `/subscription` endpoint with the details of the publications they want to subscribe to. The request contains:
-  - `action`: The type of action to perform (only `update` is provided and this will either update an existing record or create a new one if one matching `topic` doesn't exist)
-  - `pubRecs`: The publication records to subscribe to, including the topic, rate, and optional trigger and minimum time between messages.
+  - `action`: `update` updates the subscription to each topic in `pubRecs`, or creates it if there isn't one (a `rateHz` of 0 removes it). `unsubscribe` removes the subscription to `topic`.
+  - `pubRecs`: The publication records to subscribe to, including the topic, rate, and optional trigger and minimum time between messages. A single record can be given instead as `topic`, `rateHz` and `minMs` parameters (e.g. `subscription?action=update&topic=Camera&rateHz=2`).
 
-Subscriptions are specific to the communication channel on which the request is made.
+Subscriptions are specific to the communication channel on which the request is made, and last while the client is connected:
+- A subscription is removed when a publish finds no connection on its channel: a WebSocket connection slot with no client, or BLE with no central connected. A WebSocket channel belongs to a connection slot, so otherwise the next client in the slot would get the publishes without subscribing. Clients subscribe when they connect (raftjs does).
+- Channels that don't report connections (serial, MQTT) keep their subscriptions.
+- (In RaftSysMods 1.27 and earlier, a subscription was kept when its connection had gone, and a `rateHz` of 0 kept it with a rate of 0, which published as fast as `minMs` allowed.)
 
 Example Subscription Request:
 
@@ -60,7 +63,7 @@ Example Subscription Request:
             "topic": "devjson",
             "rateHz": 1.0,
             "trigger": "timeorchange",
-            "minTimeBetweenMs": 100
+            "minMs": 100
         }
     ]
 }
@@ -68,20 +71,20 @@ Example Subscription Request:
 
 **Subscription Parameters:**
   - `topic` (required): Topic name to subscribe to (must match a topic registered by a SysMod via `registerDataSource`)
-- `rateHz` (required): Publishing rate in Hz, or 0 to disable the subscription
+- `rateHz` (required): Publishing rate in Hz, or 0 to remove the subscription
 - `trigger` (optional): Override the default trigger type ("change", "time", "timeorchange")
-- `minTimeBetweenMs` (optional): Minimum interval between messages in milliseconds
+- `minMs` (optional): Minimum interval between messages in milliseconds
 
 **Note:** For information about the `devjson` and `devbin` topics automatically published by DeviceManager, see [Device Data Publishing](DeviceDataPublishing).
 
 ### Connection State Management
 
-The StatePublisher includes sophisticated connection state tracking and automatic retry logic with progressive backoff:
+When there is no connection on a subscription's channel, the subscription is removed (see [Subscription Mechanism](#subscription-mechanism)). Other publish failures (e.g. a message that couldn't be sent) back off progressively, to reduce overhead:
 
 - **ACTIVE**: Publishing normally
-- **LOST**: Connection lost, attempting fast retry
-- **BACKOFF_STAGE_1**: Slower retry interval (5 seconds)
-- **BACKOFF_STAGE_2**: Even slower retry (30 seconds)
-- **BACKOFF_STAGE_3**: Slowest retry (60 seconds)
+- **LOST**: Failing, retried at the normal interval
+- **BACKOFF_STAGE_1**: After 3 consecutive failures, the interval is twice as long
+- **BACKOFF_STAGE_2**: After 10, 10 times as long
+- **BACKOFF_STAGE_3**: After 20, 20 times as long
 
-When publishing fails, the system tracks consecutive failures and progressively backs off to reduce overhead. When the connection is restored, publishing resumes at the normal rate. This replaces the previous suppression mechanism and provides more robust handling of unreliable connections.
+A successful publish restores the normal rate.

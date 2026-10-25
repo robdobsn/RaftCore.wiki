@@ -13,9 +13,9 @@ Subscriptions are required for all interfaces. When subscribing via the `/subscr
 | Parameter  | Description  | Type  | Example  |
 |-|-|-|-|
 | `topic` | Topic name to subscribe to (must match a topic registered by a SysMod via `registerDataSource`) | `string` | `"devjson"` |
-| `rateHz` | The rate at which the publication is sent (in Hz). Use 0 to disable. | `float` | `10.0`, `1.0`, `0.1` |
+| `rateHz` | The rate at which the publication is sent (in Hz). 0 removes the subscription. | `float` | `10.0`, `1.0`, `0.1` |
 | `trigger` | Override the trigger type defined in config (optional) | `string` | `"change"`, `"time"`, `"timeorchange"` |
-| `minTimeBetweenMs` | Minimum time between messages in milliseconds (optional) | `integer` | `100`, `50`, `1000` |
+| `minMs` | Minimum time between messages in milliseconds (optional) | `integer` | `100`, `50`, `1000` |
 
 ## Example JSON
 
@@ -39,7 +39,7 @@ Clients must subscribe to topics via the REST API. Topics are automatically crea
             "topic": "MyStatus",
             "rateHz": 10.0,
             "trigger": "timeorchange",
-            "minTimeBetweenMs": 100
+            "minMs": 100
         }
     ]
 }
