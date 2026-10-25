@@ -166,7 +166,7 @@ RaftCore's [GitHub Pages site](https://robdobsn.github.io/RaftCore/) publishes t
 | `devtypes/<version>/records/<Key>.json` | Each record file, as it is in RaftCore |
 | `devtypes/<version>/DeviceTypeRecords.json` | All of them in one file |
 
-The [Device Types app](https://robdobsn.github.io/RaftCore/devtypes/app/) (raftjs `apps/devtypes`) reads it. In the app you can:
+The [Device Types app](https://robdobsn.github.io/RaftCore/devtypes/app/) (raftjs `apps/devtypes`, see also [Raft Web Apps](RaftWebApps)) reads it. In the app you can:
 
 - browse and search the records (by name, manufacturer, class or I2C address);
 - connect to a device by Bluetooth or USB serial (Chrome or Edge), and see the devices it has found (with catalogue records for addresses it couldn't identify), the types it knows and its type file;

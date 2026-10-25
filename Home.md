@@ -127,6 +127,7 @@ Devices and buses:
 
 - [Remote Logging](RaftRemoteLogging) — `raft debug` and the `RaftRemote` log destination
 - [Raft CLI](RaftCLI) — flash, monitor, OTA, debug, and files and device type records on a running device over HTTP, WebSocket, serial or BLE
+- [Raft Web Apps](RaftWebApps) — the [Device Types app](https://robdobsn.github.io/RaftCore/devtypes/app/) and the [Raft Flasher](https://robdobsn.github.io/RaftCore/flash/), in the browser with nothing to install
 
 ---
 

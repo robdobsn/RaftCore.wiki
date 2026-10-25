@@ -9,6 +9,7 @@
 
 **Scaffolding & Building**
 - [Raft CLI](RaftCLI)
+- [Web Apps (Device Types, Flasher)](RaftWebApps)
 - [SysTypes](SysTypes)
 - [Top-Level SysType](TopLevelSysTypeConfig)
 - [Build Process](RaftBuildProcess)
