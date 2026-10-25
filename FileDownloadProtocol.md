@@ -196,7 +196,8 @@ A file (or firmware) upload over RICREST uses `ufStart`, file blocks from the cl
   "fileName": "/sd/data/log.csv",
   "fileLen": 45678,
   "batchMsgSize": 800,
-  "batchAckSize": 20
+  "batchAckSize": 20,
+  "CRC16": "0xa1f2"
 }
 ```
 
@@ -207,6 +208,7 @@ A file (or firmware) upload over RICREST uses `ufStart`, file blocks from the cl
 | `fileLen` | File length in bytes |
 | `batchMsgSize` | Requested block size (default 5000) |
 | `batchAckSize` | Requested blocks per ack (default 40) |
+| `CRC16` | Optional: the CRC-16/CCITT of the whole file (as [`filehash`](RaftFileManagerSysMod#filehash) gives it), as `"0x...."` hex or decimal. The file is checked against it once written - see [Checking the file](#checking-the-file-crc16) |
 
 The reply gives the sizes actually used, and the `streamID`, which the client must use:
 
@@ -236,11 +238,18 @@ The client resends from the `okto` position (go-back-N).
 
 File uploads are written on the [file system worker](FileSystem#the-file-system-worker), not in the main loop, and a firmware upload is written on it by [ESPOTAUpdate](RaftESPOTAUpdateSysMod). An ack is **held back while blocks received are still being written**, and sent once they are, so the client is never more than a batch ahead of what is on the file system (or in flash). While writes are pending no timer acks are sent.
 
-If a background write fails, the error sticks: later blocks aren't written, and the upload is cancelled with `ufCancel` and reason `failFileWrite` (`failOTAWrite` for firmware). When [write pacing](RaftFileManagerSysMod#write-pacing) is holding off writes, the device leaves received RICREST messages queued (on every channel) until the hold-off ends, so the acks — and the client — slow down.
+If a background write fails, the error sticks: later blocks aren't written, and the upload is cancelled with `ufCancel` and reason `failFileWrite` (`failOTAWrite` for firmware; `failCRC` when the file doesn't match its `CRC16`). When [write pacing](RaftFileManagerSysMod#write-pacing) is holding off writes, the device leaves received RICREST messages queued (on every channel) until the hold-off ends, so the acks — and the client — slow down.
 
 The upload's session ends when the final block has been written. `ufEnd` replies ok, including when the session has already ended.
 
-The device doesn't check the `CRC16` field of `ufStart` for file uploads; check the file afterwards with [`filehash`](RaftFileManagerSysMod#filehash).
+### Checking the file (CRC16)
+
+When `ufStart` gives a `CRC16`, the device works out the CRC-16/CCITT of the file as it writes it (on the file system worker) and, once the final block is written, compares the two:
+
+- **They match:** the final ack is sent as usual, and the `ufEnd` reply says the file was checked: `{"req":"ufEnd","crc16":"a1f2","rslt":"ok"}`. The device keeps this after the session ends, so the `ufEnd` that follows the last ack gets it. A client that gets `crc16` back (equal to what it sent) needn't check the file with `filehash`.
+- **They don't:** the file is deleted, and in place of the final ack the device sends `ufCancel` with reason `failCRC` (or replies to the block with `"reason":"CRCMismatch"` when blocks are written as they arrive). The `ufEnd` reply has no `crc16`.
+
+Firmware with RaftCore 1.63.0 or earlier ignores `CRC16` and its `ufEnd` reply never has `crc16`: a client that doesn't get one back should check the file with [`filehash`](RaftFileManagerSysMod#filehash), as RaftCLI does. Firmware updates aren't checked against `CRC16` (ESP-IDF validates the image).
 
 For real-time streams that use `ufStart`, see [Real-Time Streams](RealTimeStreams) and [ProtocolExchange](ProtocolExchange).
 
