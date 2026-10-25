@@ -16,6 +16,7 @@
 | `sendUseInd`  | Send responses (and other non-publish messages) using indication instead of notification. Notifications are not acknowledged and indications are, so only one indication is in flight at a time. Can be changed at runtime with `bleconfig/cmdUseInd=0`.  | `bool`  | `true`  |  |
 | `pubUseInd`  | Send publish messages using indication instead of notification. Can be changed at runtime with `bleconfig/pubUseInd=1`.  | `bool`  | `false`  |  |
 | `pubQSize`  | Size of the outbound queue for publish messages. A publish is dropped when it is full.  | `int`  | `30`  |  |
+| `pubQMaxBytes`  | The most bytes the publish queue holds before publishes are dropped (one message may go over it, so a larger message is still sent when the queue is empty). Limits how long large publishes (e.g. camera frames) wait to be sent.  | `int`  | `32768`  | About a second of link time with notifications |
 | `inQSize`  | Length of the BLE comms channel's inbound queue (messages).  | `int`  | `100`  |  |
 | `minMsBetweenSends`  | Minimum time between sending notifications (in milliseconds). Doesn't apply to indications, which are paced by their acknowledgements.  | `int`  | `5`  |  |
 | `outMsgsInFlightMax`  | Read but not currently used: only one indication is in flight at a time.  | `int`  | `10`  |  |

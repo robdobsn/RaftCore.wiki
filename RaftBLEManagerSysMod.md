@@ -38,6 +38,7 @@ Common keys at a glance:
   "sendUseInd": 1,
   "outQSize": 30,
   "pubQSize": 30,
+  "pubQMaxBytes": 32768,
 
   // Advertising (manufacturer data: the company ID then the end of the serial number, 8 bytes in all - only
   // advertised when advManufValueBytes is set, and the device has a serial number)
@@ -155,7 +156,8 @@ The channel's block sizes are `maxPktLen` (default 500), so RICREST file uploads
 Outbound queueing is handled by `BLEGattOutbound`, which keeps two queues:
 
 - A **command queue** of `outQSize` messages (default 30) for responses and other non-publish messages, sent first.
-- A **publish queue** of `pubQSize` messages (default 30). The channel refuses a publish when this queue is full, so publishes are dropped rather than delaying responses.
+- A **publish queue** of up to `pubQSize` messages (default 30) and `pubQMaxBytes` bytes (default 32 KB, about a second of link time with notifications). The channel refuses a publish when either is reached, so publishes are dropped rather than delaying responses, and large messages (e.g. [camera frames](RaftCamera#publishing-frames)) don't pile up for many seconds. One message may take the queue over `pubQMaxBytes`, so a message larger than it is still sent when the queue is empty.
+- A message is moved into its queue (a RICREST message just encoded for sending is not copied at all), and each packet is copied out of the queue as it is sent, so a large message costs little to queue and send.
 - A message partly sent from one queue is finished before anything is sent from the other, so HDLC frames aren't interleaved.
 - An indication not acknowledged within `outMsgsInFlightMs` (500 ms) is treated as done and the next message is sent.
 
@@ -186,6 +188,8 @@ Request/response details follow the standard [REST API conventions](RaftRestAPIE
 
 `getStatusJSON()` reports advertising name, connection state, RSSI, MTU, the negotiated connection parameters and the queue occupancy; while connected, `sess` (1 if there is a session) and `nConn` (centrals connected). `getDebugJSON()` adds counters from `BLEManStats` — frames in/out, indication ACK timeouts, queue rejections, etc. Visible at runtime via `sysmoddebug/BLEMan` if [LogManager](RaftLogManagerSysMod) is enabled.
 
+The BLEMan entry in SysManager's periodic report (`reportList`) includes `rxBPS` and `txBPS`, and when they aren't zero `pubDrpOp` (times the publish queue filled after the start of the connection - see [Why publishes can be dropped](#why-publishes-can-be-dropped-silently)) and `txNoBuf` (packets sent again later as NimBLE had no buffer for them - see [Notifications and NimBLE's buffers](#notifications-and-nimbles-buffers)).
+
 ## Throughput and tuning
 
 The achievable throughput from a Raft device over BLE is dominated by three knobs: connection interval, indication-vs-notify mode, and link-layer packet length / MTU. The trade-offs are non-obvious — the source notes in `RaftSysMods/devdocs/BLE-publish-throughput-analysis.md` measure the issue end-to-end with a 104 Hz sample stream; the summary below distils that analysis.
@@ -195,7 +199,7 @@ The achievable throughput from a Raft device over BLE is dominated by three knob
 There are two layers that can refuse a publish:
 
 1. **`CommsChannelManager::handleOutboundMessageOnChannel`** skips a publish if any non-publish message is already queued on the channel. Logged only when `DEBUG_OUTBOUND_PUBLISH` is defined.
-2. **`BLEGattOutbound::isReadyToSend`** rejects a publish when the publish queue (`pubQSize`, default 30) is full. Responses have their own queue (`outQSize`), so publishes don't take their slots. A drop more than a short grace period after connecting is counted in the stats as operational and logged when `WARN_ON_PUBLISH_QUEUE_FULL` is defined.
+2. **`BLEGattOutbound::isReadyToSend`** rejects a publish when the publish queue is full (`pubQSize` messages or `pubQMaxBytes` bytes). Responses have their own queue (`outQSize`), so publishes don't take their slots. A publisher asks again on each loop while the queue is full, so a drop is counted once each time the queue fills: one more than a short grace period after connecting is counted in the stats as operational (`pubDrpOp`), and logged (at most once a second, with the number of publishes refused since the last warning) when `WARN_ON_PUBLISH_QUEUE_FULL` is defined.
 
 Both rejections are intentional — they protect command responses from being delayed behind a backlog of publishes — but they are silent unless those debug flags are enabled.
 
@@ -218,12 +222,22 @@ For a typical `devbin` payload of ~330 B, that translates to roughly **10–66 K
 | Change | Throughput effect | Trade-off |
 |---|---|---|
 | Lower `connIntvPrefMs` (e.g. 8) | Roughly doubles indication rate | More power; central may override; battery life ↓ |
-| Publishes by notify (`pubUseInd: 0`, the default) | 3–5× higher publish rate than indications (multiple notifications per connection event) | No link-layer ACK; central must tolerate ordering / loss; notifications are spaced by `minMsBetweenSends` (5 ms by default) |
+| Publishes by notify (`pubUseInd: 0`, the default) | 3–5× higher publish rate than indications (multiple notifications per connection event) | No acknowledgement from the central; notifications are spaced by `minMsBetweenSends` (5 ms by default) |
 | Request 2 M PHY (where supported on both ends) | ~1.5× from faster ACK round-trip | Both sides must support BLE 5 |
 | Increase `pubQSize` / I²C bus ring size | Buys headroom across stalls | Doesn't lift the ceiling — only delays overflow |
 | Compress / decode payload firmware-side | Linearly reduces required throughput | Bigger code change; affects the firmware/JS decoder boundary |
 
 If you are streaming high-rate data (sample buffers, multi-axis IMUs at hundreds of Hz), the practical recipe is: notify mode + 7.5 ms connection interval + DLE on (`llPacketLengthPref: 251`, default) + 2 M PHY where available. Reserve indication mode for command/response and lower-rate status topics.
+
+### Notifications and NimBLE's buffers
+
+Notifications are sent without waiting for the central, so they can use up NimBLE's pool of packet buffers when they are sent faster than the link takes them (a long message, e.g. a camera frame, is many packets). A packet that gets no buffer is sent again later, and counted in the stats (`txNoBuf`) - it's normal for this to count steadily while a large message is being sent.
+
+In RaftSysMods 1.27.0 and earlier such a packet was lost: NimBLE takes a missing buffer to mean "send the characteristic's value", which is empty, and reports success. The message then failed its HDLC CRC at the central and was discarded. With notifications this lost most messages of 4 KB or more (e.g. every camera frame), which is why responses were kept on indications; with indications only one packet is in flight, so the pool is never used up.
+
+### Large messages
+
+Measured with live camera frames (about 7-30 KB each) to the raftjs dashboard on Windows, with a 7.5 ms connection interval and notifications: about 20-30 KB/s, with the main loop held for at most about 7 ms (10 KB frames). A publish is refused while the queue holds `pubQMaxBytes`, so a frame is at most about a second old when it is sent. Keep frames small (QVGA or smaller) for a usable frame rate.
 
 ### Default configuration baseline
 
@@ -236,6 +250,7 @@ If you are streaming high-rate data (sample buffers, multi-axis IMUs at hundreds
 | `maxPktLen` | 500 | `BLEConfig.h` |
 | `outQSize` | 30 (responses) | `BLEConfig.h` |
 | `pubQSize` | 30 (publishes) | `BLEConfig.h` |
+| `pubQMaxBytes` | 32768 (publishes) | `BLEConfig.h` |
 | `outMsgsInFlightMs` | 500 | `BLEConfig.h` |
 | `minMsBetweenSends` | 5 (notify only) | `BLEConfig.h` |
 | `llPacketLengthPref` | 251 (DLE) | `BLEConfig.h` |
