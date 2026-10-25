@@ -27,16 +27,16 @@
 | `idleConnDropMs`  | While two centrals are connected, one that has sent no command this long after connecting is disconnected (0: never).  | `int`  | `8000`  |  |
 | `adName`  | Advertising name. If empty the friendly name is used, or if that isn't set the system name.  | `string`  | Empty string  |   |
 | `advIntervalMs`  | BLE advertising interval (in milliseconds). Selecting a longer advertising interval reduces power consumption which can be important when running on batteries. `0` uses the NimBLE default.  | `int`  | `250`  |   |
-| `advManufID`  | BLE advertising manufacturer ID  | `string`  | `0x004c` (Espressif)  |   |
-| `advManufData`  | BLE advertising manufacturer data  | `string`  | `0x123456`  | Hex data is added to the manufacturer data field after ID. |
-| `advManufValue`  | BLE advertising manufacturer value | `string`  | `serialNo`  | Add a value to the manufacturer data field - Serial No is currently all that is supported |
-| `advManufValueBytes`  | BLE advertising manufacturer value max bytes | `int`  | `4`  | Limit the number of bytes added to the manufacturer data field (this number is in addition to the ID and any bytes in the advManufData) |
+| `advManufID`  | Company ID at the start of the advertised manufacturer data (sent little-endian)  | `int`  | `0x004c` (that is Apple's Bluetooth company ID; Espressif's is `0x02e5`)  | Set your own company ID if you advertise manufacturer data |
+| `advManufData`  | Fixed bytes added after the company ID, as hex  | `string`  | Empty  | e.g. `"0102"` |
+| `advManufValue`  | A value added after the fixed bytes: `serialNo` adds the device's serial number (as hex digits, so 2 per byte), keeping its last digits if it doesn't fit  | `string`  | Empty (none)  | `serialNo` is the only value supported |
+| `advManufValueBytes`  | Most bytes of manufacturer data in all - the 2-byte company ID, the fixed bytes and the value together  | `int`  | `0`  | **Manufacturer data is only advertised when this is set** (with `0` there is none). E.g. `8`: the ID, any fixed bytes, then the end of the serial number |
 | `connIntvPrefMs`  | Preferred connection interval (in milliseconds). The minimum connection interval (7.5ms) maximizes throughput but does not allow for light-sleep to occur so may not be ideal for battery-powered devices. Longer intervals such as 50ms will reduce power consumption considerably but also reduce max throughput. This is a key balance parameter when tuning power consumption of low power devices.  | `int`  | `15`  |  |
 | `connLatencyPref`  | Preferred connection latency.  | `int`  | `0`  |   |
 | `uuidCmdRespService`  | UUID for the command-response service.  | `string`  | Empty string  | `"12345678-1234-5678-1234-567812345678"`  |
 | `uuidCmdRespCommand`  | UUID for the command characteristic.  | `string`  | Empty string  | `"87654321-4321-8765-4321-876543218765"`  |
 | `uuidCmdRespResponse`  | UUID for the response characteristic.  | `string`  | Empty string  | `"abcdef12-3456-7890-abcd-ef1234567890"`  |
-| `uuidFilterService`  | UUID for the filtering devices. Can be combined with serial number to create a UUID that can be used in WebBLE or other device filters when scanning and connecting to devices.  | `string`  | Empty string  | `"aa76677e-9cfd-4626-0000-000000000000"`  |
+| `uuidFilterService`  | UUID for the filtering devices. Can be combined with serial number to create a UUID that can be used in WebBLE or other device filters when scanning and connecting to devices. When it is advertised, manufacturer data isn't (the advertising packet can't hold both).  | `string`  | Empty string  | `"aa76677e-9cfd-4626-0000-000000000000"`  |
 | `uuidFilterMaskChars`  | Number of characters to replace with serial number digits in uuidFilterService (starting from right hand end of UUID as represented in string format above). | `int` | `16`  |  |
 | `stdServices`  | A list of standard BLE services to enable (e.g., Battery, Device Info).  | `array`  | `[]`  | `["battery", "devInfo"]`  |
 | `scanPassive`  | In the central role, passive scanning is used if this setting is true (and advertising response packets are not requested).  | `bool`  | `false`  |   |

@@ -39,10 +39,12 @@ Common keys at a glance:
   "outQSize": 30,
   "pubQSize": 30,
 
-  // Advertising
+  // Advertising (manufacturer data: the company ID then the end of the serial number, 8 bytes in all - only
+  // advertised when advManufValueBytes is set, and the device has a serial number)
   "advIntervalMs": 200,
-  "advManufID": "0x004c",
+  "advManufID": "0x02e5",
   "advManufValue": "serialNo",
+  "advManufValueBytes": 8,
 
   // Filter UUID (used by web BLE / RaftJS to find this device)
   "uuidCmdRespService":  "aa76677e-9cfd-4626-a510-0d305be57c8d",
