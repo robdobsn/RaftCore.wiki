@@ -13,7 +13,7 @@ HTTP POST  ─────► │ RaftWebServer                   │
                   └─────────────────────────────────┘         │
                                                               ▼
 BLE / WS / serial ─► RICREST  ──► ProtocolExchange    ──► ESPOTAUpdate
-(ufStart + FileBlock)             (FileStreamSession)      (worker task)
+(ufStart + FileBlock)             (FileStreamSession)      (file system worker)
                                                               │
                                                               ▼
                                                        esp_ota_begin
@@ -44,15 +44,18 @@ Inside the device:
 
 1. **`RaftWebServer`** receives the request and streams the body in chunks.
 2. The endpoint `espFwUpdate` is registered by [`ESPOTAUpdate::addRestAPIEndpoints()`](RaftESPOTAUpdateSysMod) with three callbacks:
-   - `apiFirmwareMain` — final response after `esp_ota_end()` returns; populated from `_otaStatus`.
+   - `apiFirmwareMain` — final response, sent once the update has been written and `esp_ota_end()` has returned (see step 6); populated from `_otaStatus`.
    - `apiFirmwarePart` — invoked for every chunk; immediately calls `fileStreamDataBlock()`.
-   - `apiReadyToReceiveData` — back-pressure hook; returns `false` whenever the worker queue still holds an unprocessed block, so the web layer pauses the body stream until the queue drains.
-3. The first chunk's `firstBlock` flag triggers `fileStreamStart()`, which lazily creates a single-slot FreeRTOS queue and spawns the **OTA worker task** (default core 0, priority 5, 4 KB stack — overrideable via SysType config keys `taskCore`, `taskPriority`, `taskStack`).
-4. Each `FileStreamBlock` is *deep-copied* into an `OTAUpdateFileBlock` (block bytes go into a `SpiramAwareAllocator` vector) and pushed onto the worker queue. The HTTP task never blocks on flash writes.
-5. The worker pops blocks, calls `esp_ota_begin()` on the first one, `esp_ota_write()` on every block, accumulates a CRC-16/CCITT and per-update statistics under a status mutex, then calls `esp_ota_end()` + `esp_ota_set_boot_partition()` on the final block.
-6. `loop()` notices `_restartPending` is set and, after `TIME_TO_WAIT_BEFORE_RESTART_MS` (1000 ms) so the HTTP response can flush, calls `esp_restart()`.
+   - `apiReadyToReceiveData` — back-pressure hook; returns `false` while 16 KB (`HTTP_PENDING_MAX_BYTES`) or more of received blocks are waiting to be written, so the web server stops reading the body and the client is slowed by TCP flow control.
+3. The first chunk's `firstBlock` flag triggers `fileStreamStart()`, which checks that `OTADirect` is enabled.
+4. Each `FileStreamBlock` is *deep-copied* into an `OTAUpdateFileBlock` (block bytes go into a `SpiramAwareAllocator` vector) and queued for the shared [file system worker](FileSystem#the-file-system-worker). If there isn't the memory for the copy (plus a 16 KB margin) the block fails with `RAFT_INSUFFICIENT_RESOURCE`. Neither the main loop nor the web server waits for flash writes.
+5. A job on the worker takes the blocks in order: it calls `esp_ota_begin()` on the first one, `esp_ota_write()` on every block, accumulates a CRC-16/CCITT and per-update statistics under a status mutex, then calls `esp_ota_end()` + `esp_ota_set_boot_partition()` on the final block and sets `_restartPending`.
+6. When the whole body has arrived, `apiFirmwareMain` is called while the last blocks may still be being written. Its reply is [deferred](RaftRestAPIEndpoints#deferred-responses-long-running-requests) until the worker has finished (up to 15 s, `OTA_COMPLETION_WAIT_MAX_MS`), so it reports the real result rather than "in progress". If the reply can't be deferred, the handler waits for the worker (also up to 15 s).
+7. `loop()` sends the deferred reply, then notices `_restartPending` is set and, after `TIME_TO_WAIT_BEFORE_RESTART_MS` (1000 ms) so the HTTP response can flush, calls `esp_restart()`.
 
-This path can be disabled per device by setting `OTADirect: 0` in the [`ESPOTAUpdate` SysType config](RaftESPOTAUpdateSysMod#sysmod-configuration). When disabled, `fileStreamStart` rejects the transfer and only Path B is accepted.
+The reply is `{"req":...,"rslt":"ok"}` on success, or `"rslt":"fail"` with `"error"` set to the result (`Failed` if starting or writing failed, `FailedOTAEnd`, `FailedSetBootPartition` or `FailedCancelled`).
+
+Updates can be disabled per device by setting `OTADirect: 0` in the [`ESPOTAUpdate` SysType config](RaftESPOTAUpdateSysMod#systype-configuration). `fileStreamStart()` then rejects the transfer — on both paths, since Path B starts an update through the same call.
 
 ## Path B — File-stream over RICREST (BLE / WebSocket / serial)
 
@@ -69,8 +72,9 @@ The routing inside the device:
     ```
 
    That hook tells `FileStreamSession` to forward every block to `ESPOTAUpdate::fileStreamDataBlock()` — exactly the same entry point used by Path A.
-4. Each RICREST `FileBlock` element carries `(streamID, filePos, payload)` where `streamID` is the non-zero session ID returned by `ufStart` and `filePos` is the lower 24 bits of the FILEBLOCK position word. The session reassembles blocks in order, applies flow control (batch ACKs, heap-watermark throttling, retries), and pushes blocks at the FW handler.
-5. From this point onward the worker-task / `esp_ota_*` / restart sequence is identical to Path A.
+4. Each RICREST `FileBlock` element carries `(streamID, filePos, payload)` where `streamID` is the non-zero session ID returned by `ufStart` and `filePos` is the lower 24 bits of the FILEBLOCK position word. The session accepts blocks in order, applies flow control (batch acks, retries), and pushes blocks at the FW handler.
+5. From this point onward the file system worker / `esp_ota_*` / restart sequence is identical to Path A.
+6. Each `okto` ack is held back until the blocks received so far have been written (the session asks `ESPOTAUpdate::fileStreamWriteStatus()`, which is `RAFT_BUSY` while blocks are waiting), so the client is never more than a batch ahead of what is in flash. A failure to write cancels the upload (`ufCancel`, reason `failOTAWrite`; `failOTAStart` if the update can't be started, e.g. `OTADirect` is off). See [uploads](FileDownloadProtocol#uploads-ufstart).
 
 The notable differences from Path A:
 
@@ -78,18 +82,18 @@ The notable differences from Path A:
 |---|---|---|
 | Transport | TCP, single connection | BLE / WebSocket / serial via channels |
 | Framing | Raw octets in HTTP body | RICREST `FileBlock` elements |
-| Flow control | `apiReadyToReceiveData` pauses body | `okto` batched OKTO acks + heap watermark |
+| Flow control | `apiReadyToReceiveData` pauses the body while 16 KB is waiting to be written | `okto` batch acks, held until the blocks are written |
 | Multi-session | One at a time | Up to `MAX_SIMULTANEOUS_FILE_STREAM_SESSIONS` (3) per ProtocolExchange |
 | Cancel | Connection close | `ufCancel` RICREST message |
 
-For full wire-level details of the file-stream side see [File Download Protocol](FileDownloadProtocol) (the upload direction reuses the same OKTO batching scheme).
+For full wire-level details of the file-stream side see [File Download Protocol — Uploads](FileDownloadProtocol#uploads-ufstart).
 
 ## Shared invariants
 
 Regardless of the path, the OTA write side enforces these guarantees:
 
-- **Single in-flight update.** `_otaDirectInProgress` plus the single-slot worker queue mean only one OTA write can be active at a time; concurrent attempts on a different channel are rejected at `fileStreamStart`.
-- **Worker thread isolation.** The flash writes happen on a dedicated FreeRTOS task pinned to a single core. Callers (HTTP, BLE, etc.) never block on `esp_ota_write`, which can take tens of milliseconds.
+- **One update at a time.** Blocks are written in the order received, one at a time. The first block of a new update starts it afresh, aborting (`esp_ota_abort`) any update still in progress.
+- **Off the main loop.** The flash writes happen on the shared [file system worker](FileSystem#the-file-system-worker) (ESPOTAUpdate has no task of its own). Callers (HTTP, BLE, etc.) never block on `esp_ota_write`, which can take tens of milliseconds. The flash erase and writes still stall all code running from flash unless the app runs from PSRAM — see [below](#flash-stalls-during-an-update).
 - **Status mutex.** `_fwUpdateStatusSemaphore` protects the `FWUpdateStatus` struct (bytes written, throughput, CRC, last result string) so that `getDebugJSON()` and `apiFirmwareMain` can read consistent snapshots.
 - **CRC-16/CCITT.** Computed incrementally as bytes are written; available in `getDebugJSON()` and as `_otaStatus.totalCRC`.
 - **Deferred restart.** The reboot is scheduled by setting `_restartPending` and is performed from `loop()` 1 s later, so any pending response (HTTP body, RICREST `CmdRespJSON`, etc.) has time to leave the device.
@@ -97,7 +101,7 @@ Regardless of the path, the OTA write side enforces these guarantees:
 
 ## What the application has to do
 
-For the standard ESP32 setup `RaftCoreApp` already does the wiring — adding `ESPOTAUpdate` to your SysType config is enough. Manually:
+`ESPOTAUpdate::setup()` registers itself with ProtocolExchange, so adding `ESPOTAUpdate` to your SysType config is enough. The equivalent by hand:
 
 ```cpp
 auto* pProtoExch = (ProtocolExchange*)getSysManager()->getSysMod("ProtoExchange");
@@ -127,11 +131,17 @@ fs,       data, 0x83,    0x380000, 0x080000
 
 | Failure | What happens |
 |---|---|
-| `esp_ota_begin` fails | Worker sets `_otaDirectInProgress = false`, status `lastOTAUpdateResult = "Failed"`. Subsequent blocks are still drained but ignored. |
-| `esp_ota_write` returns non-OK | Same as above; the partial image stays on the inactive slot but is never marked bootable. |
-| Cancel (Path B `ufCancel`, or session timeout) | `fileStreamCancelEnd()` enqueues a cancel marker; worker calls `completeOTAUpdate(true)` which abandons the write. |
-| Worker queue full / heap low (BLE) | Block sender pauses; transfer resumes on next batch ack. See [BLE publish-throughput notes](RaftBLEManagerSysMod#throughput-and-tuning). |
+| `esp_ota_begin` fails | The update is marked failed (`lastOTAUpdateResult = "Failed"`); later blocks of the update are refused (`fileStreamWriteStatus()` reports the failure), so a Path B upload is cancelled with `failOTAWrite` and a Path A reply reports the failure. |
+| `esp_ota_write` returns non-OK | Same as above, and the update is aborted (`esp_ota_abort`); the partial image stays on the inactive slot but is never marked bootable. |
+| `esp_ota_end` or `esp_ota_set_boot_partition` fails | Result `FailedOTAEnd` or `FailedSetBootPartition`; no restart. |
+| Cancel (Path B `ufCancel`, or session timeout) | `fileStreamCancelEnd()` flags a cancel and queues a cancel request; the worker aborts the update (`completeOTAUpdate(true)`, result `FailedCancelled`) and drops blocks still waiting. |
+| Not enough memory to copy a block | The block fails with `RAFT_INSUFFICIENT_RESOURCE` and the upload fails. |
+| Blocks arriving faster than they are written | Path A: the web server stops reading the body. Path B: acks are held, so the sender waits. See also [BLE publish-throughput notes](RaftBLEManagerSysMod#throughput-and-tuning). |
 | New image fails to boot | The bootloader keeps the old image marked as the rollback target — not implemented in `ESPOTAUpdate` today; the new image is unconditionally marked bootable on a clean `esp_ota_end`. Applications that want rollback must call `esp_ota_mark_app_valid_cancel_rollback()` themselves after boot, with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y` in sdkconfig. |
+
+## Flash stalls during an update
+
+`esp_ota_begin()` erases the inactive slot before the first write — only as much as the image needs when its length is known (an HTTP `Content-Length`, or `fileLen` in `ufStart`), otherwise the whole partition. On ESP32 chips the flash cache is off during an erase or write, so all code running from flash stops; the erase can take several seconds, during which the task watchdog may print a backtrace (it doesn't affect the update). `stMs` in the diagnostics below is the time taken. Running the app from PSRAM avoids the stall — see [Flash writes stop the whole chip](FileSystem#flash-writes-stop-the-whole-chip).
 
 ## Diagnostics
 
@@ -163,7 +173,8 @@ These fields are the most useful primary signal for diagnosing slow OTA: a low `
 
 - [ESPOTAUpdate SysMod](RaftESPOTAUpdateSysMod) — the SysMod itself.
 - [ProtocolExchange](ProtocolExchange) — file/stream session ownership and the FW-update hook.
-- [File Download Protocol (OKTO)](FileDownloadProtocol) — wire-level batched transfer.
+- [File Download Protocol (OKTO)](FileDownloadProtocol#uploads-ufstart) — wire-level batched transfer, including uploads.
+- [File System](FileSystem#keeping-file-system-work-off-the-main-loop) — the file system worker that writes the firmware.
 - [Comms Channels](CommsChannels) — how RICREST messages reach `ProtocolExchange`.
 - [Partitions and Flash Layout](PartitionsAndFlashLayout) — partition table requirements.
 - [BLE Manager — throughput and tuning](RaftBLEManagerSysMod#throughput-and-tuning) — limits when delivering Path B over BLE.

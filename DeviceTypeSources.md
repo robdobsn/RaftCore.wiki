@@ -193,11 +193,11 @@ A page on `https` can't open a WebSocket to a device on your network, so the hos
 | `update` | Resolve git sources' refs again and update the lock file |
 | `diff [<key>]` | Local copies against the records they replace, and type file overrides against the compiled record |
 | `typefile` | Build the type file (`build/<SysType>/raft/devlib.json`, or `--out`), reporting size, CRC and kinds |
-| `push <ip>` | Build the type file, upload it as `devlib.new.json`, show the device's check, ask, apply, wait for the restart and confirm the device loaded it. `--dry-run` stops after the check; `--yes` doesn't ask; warns if the device's file was changed since the last push from the project |
-| `pull <ip>` | Download the device's type file and list the records that differ from the project's |
-| `status <ip>` | What the device loaded at startup (per entry), its limits, and whether it is the project's file |
+| `push <device>` | Build the type file, upload it as `devlib.new.json`, show the device's check, ask, apply, wait for the restart and confirm the device loaded it. `--dry-run` stops after the check; `--yes` doesn't ask; warns if the device's file was changed since the last push from the project |
+| `pull <device>` | Download the device's type file and list the records that differ from the project's |
+| `status <device>` | What the device loaded at startup (per entry), its limits, and whether it is the project's file |
 
-Device commands use HTTP (`-p <port>`). The same steps are available from raftjs (`checkTypeFile`, `applyTypeFile`, `getTypeFileStatus`).
+`<device>` is the device as for `raft fs`: an IP address or hostname (HTTP; `-p <port>` for a port other than 80), `ws://host` (the device's WebSocket), `serial:<port>` (its USB serial console) or `ble:<name>` - see [Raft CLI](RaftCLI#devices). It can also come from `-d/--device` or the `RAFT_DEVICE` environment variable. Name a device by hostname rather than IP address for `push`, which restarts it: it may come back with another address. The same steps are available from raftjs (`checkTypeFile`, `applyTypeFile`, `getTypeFileStatus`).
 
 ## Plan
 

@@ -37,7 +37,7 @@ Common keys at a glance:
   "connIntvPrefMs": 15,
   "sendUseInd": 1,
   "outQSize": 30,
-  "outQResvNonPub": 10,
+  "pubQSize": 30,
 
   // Advertising
   "advIntervalMs": 200,
@@ -61,10 +61,10 @@ In peripheral mode `BLEManager` performs the standard NimBLE flow:
 2. Register the Raft command/response service plus any [standard services](#standard-services) selected via `stdServices`.
 3. Start advertising using the configured `advIntervalMs`, advertising name, manufacturer data, and filter UUID.
 4. On connection, negotiate MTU and (where the central permits) the preferred connection interval, link-layer packet length and PHY.
-5. Pump inbound writes into the comms channel and dispatch outbound `CommsChannelMsg` traffic over notifications or indications (`sendUseInd`).
+5. Pump inbound writes into the comms channel and dispatch outbound `CommsChannelMsg` traffic over notifications or indications (`sendUseInd`, `pubUseInd`).
 6. Track RSSI and connection state; expose them via [named values](#named-value-access) and `getStatusJSON()`.
 
-One central is served at a time - see [Connections](#connections). The advertising name is built from the system's friendly name (or `getSystemName()` / `getSystemUniqueString()` if that is unset) — see `BLEManager::getAdvertisingInfo()`.
+Up to `maxConns` centrals (default 2) can be connected, and one of them - the one that sends commands - is served as the session; see [Connections](#connections). The advertising name is built from the system's friendly name (or `getSystemName()` / `getSystemUniqueString()` if that is unset) — see `BLEManager::getAdvertisingInfo()`.
 
 ### Connections
 
@@ -80,6 +80,15 @@ All the apps on one computer share its connection to a device (Windows does this
 
 Only a session counts as connected for the `conn` [named value](#named-value-access) and for SysManager's `pauseWiFiforBLE`: a central that connects and sends nothing doesn't pause WiFi. `maxConns` 1 keeps the previous behaviour (no advertising while connected). NimBLE's `CONFIG_BT_NIMBLE_MAX_CONNECTIONS` must be at least `maxConns`.
 
+### Releasing the link
+
+A client should send the `bledisconnect` [REST command](#rest-endpoints) when it finishes - including on errors and when it is interrupted. It disconnects every connected central about 200 ms after replying. Some hosts don't drop the link when the client does:
+
+- **Windows** keeps the link up after a client disconnects or its process exits. A client that ends without `bledisconnect` (e.g. it is killed) leaves the link held until Windows ends it, about 25 s later in tests with RaftSysMods 1.27. Windows doesn't unsubscribe from the response characteristic when the process dies, so a held link can't be told apart from a live, idle one. A new client on the same PC meanwhile reuses the held link (and its `bledisconnect` releases it).
+- With `maxConns` 2 the device keeps advertising while a link is held, so another central can still connect and take over the session. The remaining cost is that the session - and with `pauseWiFiforBLE` the WiFi pause - lasts until the link ends.
+- With `maxConns` 1 (or firmware before RaftSysMods 1.26.0) the device doesn't advertise while the link is held, and held links lasting more than 3 minutes were seen, so the device can't be found over BLE until it is released (e.g. `bledisconnect` sent over serial or WiFi) or restarted.
+- Windows may also connect to the device by itself (e.g. to refresh its cache of the device's services). Such a connection sends no command, so it never becomes the session.
+
 ### GATT service layout
 
 The Raft command-response service has three characteristics:
@@ -87,15 +96,19 @@ The Raft command-response service has three characteristics:
 | Characteristic | Properties | Direction | Purpose |
 |---|---|---|---|
 | `uuidCmdRespCommand` | Write, Write-without-response | Central → Device | Inbound RICREST frames (commands, file blocks, etc.). |
-| `uuidCmdRespResponse` | Notify or Indicate | Device → Central | Outbound RICREST frames (responses, publishes). The transport mode is selected by `sendUseInd`. |
+| `uuidCmdRespResponse` | Notify or Indicate | Device → Central | Outbound RICREST frames (responses, publishes). Responses use indications if `sendUseInd` (default), publishes if `pubUseInd` (default off, so notifications). |
 | (response, read) | Read | Central → Device (snapshot) | Last response value (rarely used by clients; the notify/indicate path is the primary one). |
 
-The maximum payload per notification/indication is `maxPktLen` (≤ MTU − 3). Larger RICREST messages are framed and split by the comms layer, not at the BLE level. See [Communications Stack Overview](CommunicationsStackOverview) and [RICREST Protocol](RICRESTProtocol) for the wire format.
+**Subscribing:** the device only sends on the response characteristic once the session's connection has subscribed to it. A subscription counts when the central enables notifications, indications or both in the characteristic's CCCD (btleplug on Windows, for example, enables only indications), and only a subscription to the response characteristic counts - one to another characteristic (e.g. Service Changed) doesn't switch replies on or off. Whichever the central enables, the device sends using `sendUseInd` / `pubUseInd`. (Before RaftSysMods 1.26.0 only the notify bit counted, so a central that enabled only indications got no replies.)
 
-`sendUseInd` controls the choice of transport for outbound messages:
+**Packet size:** each notification or indication carries up to the current connection's ATT MTU − 12 bytes, read from NimBLE (`ble_att_mtu()`, via `BLEGattServer::getConnMTU()`) each time a packet is sized, so it is right for the connection even if the central never exchanges the MTU; `maxPktLen` is used only when there is no connection MTU. An HDLC-framed RICREST message larger than that is split across several packets (and a command from the central can span several writes). See [Communications Stack Overview](CommunicationsStackOverview) and [RICREST Protocol](RICRESTProtocol) for the wire format.
 
-- **Indicate** (`sendUseInd: 1`, default) — every message is acknowledged at the BLE link layer; only **one** message can be in flight per connection event. Reliable but rate-limited by the connection interval.
-- **Notify** (`sendUseInd: 0`) — fire-and-forget; multiple notifications can leave per connection event so achievable throughput is much higher, at the cost of central-side ordering/loss handling. Raft additionally throttles notify mode with `minMsBetweenSends` (default 50 ms).
+`sendUseInd` (responses and other non-publish messages) and `pubUseInd` (publishes) choose the transport:
+
+- **Indicate** (`sendUseInd: 1`, the default for responses) — every message is acknowledged at the BLE link layer; only **one** indication is in flight at a time (500 ms timeout, `outMsgsInFlightMs`). Reliable but rate-limited by the connection interval.
+- **Notify** (`pubUseInd: 0`, the default for publishes) — fire-and-forget; multiple notifications can leave per connection event so achievable throughput is much higher, at the cost of central-side ordering/loss handling. Notifications are spaced at least `minMsBetweenSends` (default 5 ms) apart.
+
+`bleconfig/cmdUseInd=0/pubUseInd=1` (either or both, separated by `/` rather than `&`) changes these at runtime.
 
 ### Standard services
 
@@ -135,15 +148,18 @@ Outbound connections (acting as a client to another peripheral) are not currentl
 - Inbound writes (commands, RICREST messages, file blocks) are decoded and dispatched to [ProtocolExchange](ProtocolExchange).
 - Outbound responses and [publish messages](RegisteringAsADataSource) are framed and queued for transmission via notify / indicate.
 
-Outbound queueing is handled by `BLEGattOutbound`, which enforces:
+The channel's block sizes are `maxPktLen` (default 500), so RICREST file uploads over BLE use blocks of up to 333 bytes (2/3 of it).
 
-- A bounded queue of `outQSize` messages (default 30).
-- A reservation of `outQResvNonPub` slots for non-publish messages — publishes are dropped when the queue is fuller than `outQSize − outQResvNonPub`. This protects command responses from being starved by high-rate publishing.
-- A 500 ms in-flight timeout (`outMsgsInFlightMs`) after which the next message is sent regardless.
+Outbound queueing is handled by `BLEGattOutbound`, which keeps two queues:
+
+- A **command queue** of `outQSize` messages (default 30) for responses and other non-publish messages, sent first.
+- A **publish queue** of `pubQSize` messages (default 30). The channel refuses a publish when this queue is full, so publishes are dropped rather than delaying responses.
+- A message partly sent from one queue is finished before anything is sent from the other, so HDLC frames aren't interleaved.
+- An indication not acknowledged within `outMsgsInFlightMs` (500 ms) is treated as done and the next message is sent.
 
 ## Named value access
 
-Other SysMods (and the standard BLE services) read live state from `BLEManager` via the [named-value mechanism](RaftSysModAPI#named-values). The supported names are:
+Other SysMods (and the standard BLE services) read live state from `BLEManager` via the [named-value mechanism](SysMods#inter-sysmod-commands-and-named-values). The supported names are:
 
 | Name | Meaning |
 |---|---|
@@ -159,8 +175,8 @@ Endpoints are added in `BLEManager::addRestAPIEndpoints()`:
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `blerestart` | GET | Tear down and re-initialise the BLE stack. Useful after a configuration change without rebooting. |
-| `bledisconnect` | GET | Force-disconnect every connected central. Useful from automated test rigs. |
-| `bleconfig` | POST | Apply a partial configuration update at runtime (e.g. tweak `connIntvPrefMs`). |
+| `bledisconnect` | GET | Disconnect every connected central, about 200 ms after replying so the reply is sent first. Clients should send it when they finish - see [Releasing the link](#releasing-the-link). It can be sent over any channel (e.g. the serial console) to release a link held by another host. |
+| `bleconfig` | GET | Get or set whether responses and publishes use indications: `bleconfig/cmdUseInd=0/pubUseInd=1` (either or both). Replies `{"rslt":"ok","cmdUseInd":1,"pubUseInd":0}`. |
 
 Request/response details follow the standard [REST API conventions](RaftRestAPIEndpoints).
 
@@ -177,13 +193,13 @@ The achievable throughput from a Raft device over BLE is dominated by three knob
 There are two layers that can refuse a publish:
 
 1. **`CommsChannelManager::handleOutboundMessageOnChannel`** skips a publish if any non-publish message is already queued on the channel. Logged only when `DEBUG_OUTBOUND_PUBLISH` is defined.
-2. **`BLEGattOutbound::isReadyToSend`** rejects a publish when `queueCount + outQResvNonPub >= outQSize`. With defaults (`outQSize=30`, `outQResvNonPub=10`) publishes can occupy at most 20 slots. Logged when `WARN_ON_PUBLISH_QUEUE_FULL` is defined.
+2. **`BLEGattOutbound::isReadyToSend`** rejects a publish when the publish queue (`pubQSize`, default 30) is full. Responses have their own queue (`outQSize`), so publishes don't take their slots. A drop more than a short grace period after connecting is counted in the stats as operational and logged when `WARN_ON_PUBLISH_QUEUE_FULL` is defined.
 
 Both rejections are intentional — they protect command responses from being delayed behind a backlog of publishes — but they are silent unless those debug flags are enabled.
 
 ### Indication-mode throughput ceiling
 
-With `sendUseInd=1`, the BLE spec limits indications to **one in flight at a time** (a peripheral must wait for the ACK before the next indication can be queued). The configured `outMsgsInFlightMax` is therefore not exercised — the in-flight count is hard-gated to 1.
+With indications (`sendUseInd=1` for responses, the default; `pubUseInd=1` for publishes), the BLE spec limits indications to **one in flight at a time** (a peripheral must wait for the ACK before the next indication can be queued). `outMsgsInFlightMax` is read from the config but not used — the in-flight count is hard-gated to 1.
 
 Each indication ACK takes 1–2 connection intervals, so:
 
@@ -200,9 +216,9 @@ For a typical `devbin` payload of ~330 B, that translates to roughly **10–66 K
 | Change | Throughput effect | Trade-off |
 |---|---|---|
 | Lower `connIntvPrefMs` (e.g. 8) | Roughly doubles indication rate | More power; central may override; battery life ↓ |
-| Switch publishes to notify (`sendUseInd: 0`) | 3–5× higher publish rate (multiple notifications per connection event) | No link-layer ACK; central must tolerate ordering / loss; lose `minMsBetweenSends` is then 50 ms by default — reduce it for fast streams |
+| Publishes by notify (`pubUseInd: 0`, the default) | 3–5× higher publish rate than indications (multiple notifications per connection event) | No link-layer ACK; central must tolerate ordering / loss; notifications are spaced by `minMsBetweenSends` (5 ms by default) |
 | Request 2 M PHY (where supported on both ends) | ~1.5× from faster ACK round-trip | Both sides must support BLE 5 |
-| Increase `outQSize` / I²C bus ring size | Buys headroom across stalls | Doesn't lift the ceiling — only delays overflow |
+| Increase `pubQSize` / I²C bus ring size | Buys headroom across stalls | Doesn't lift the ceiling — only delays overflow |
 | Compress / decode payload firmware-side | Linearly reduces required throughput | Bigger code change; affects the firmware/JS decoder boundary |
 
 If you are streaming high-rate data (sample buffers, multi-axis IMUs at hundreds of Hz), the practical recipe is: notify mode + 7.5 ms connection interval + DLE on (`llPacketLengthPref: 251`, default) + 2 M PHY where available. Reserve indication mode for command/response and lower-rate status topics.
@@ -211,14 +227,15 @@ If you are streaming high-rate data (sample buffers, multi-axis IMUs at hundreds
 
 | Parameter | Default | Source |
 |---|---|---|
-| `sendUseInd` | `true` | `BLEConfig.h` |
+| `sendUseInd` | `true` (responses) | `BLEConfig.h` |
+| `pubUseInd` | `false` (publishes) | `BLEConfig.h` |
 | `connIntvPrefMs` | 15 ms | `BLEConfig.h` |
 | `mtuSize` | 512 | `BLEConfig.h` |
 | `maxPktLen` | 500 | `BLEConfig.h` |
-| `outQSize` | 30 | `BLEConfig.h` |
-| `outQResvNonPub` | 10 | `BLEConfig.h` |
+| `outQSize` | 30 (responses) | `BLEConfig.h` |
+| `pubQSize` | 30 (publishes) | `BLEConfig.h` |
 | `outMsgsInFlightMs` | 500 | `BLEConfig.h` |
-| `minMsBetweenSends` | 50 (notify only) | `BLEConfig.h` |
+| `minMsBetweenSends` | 5 (notify only) | `BLEConfig.h` |
 | `llPacketLengthPref` | 251 (DLE) | `BLEConfig.h` |
 | `llPacketTimePref` | 2500 µs | `BLEConfig.h` |
 

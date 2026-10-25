@@ -30,7 +30,7 @@ For per-layer detail see:
                                      ▼
    ┌────────────────────────────────────────────────────────────────────┐
    │  Protocol Codecs  (ProtocolBase implementations)                   │
-   │  ─ RICSerial   (HDLC-framed binary) — used for serial / BLE        │
+   │  ─ RICSerial   (HDLC-framed binary) — serial / BLE / WebSocket     │
    │  ─ RICFrame    (length-prefixed framing) — used for sockets        │
    │  ─ RICJSON     (JSON-only)                                         │
    │  ─ ROSSerial   (ROS serial; legacy)                                │
@@ -100,7 +100,7 @@ This walks one BLE-delivered REST request through the stack to make the layering
 
 2. **CommsChannelManager** queues the bytes into the channel's inbound queue and, on its loop, hands them to the channel's protocol codec via `addRxData()`.
 
-3. **ProtocolRICSerial** uses `MiniHDLC` to deframe the bytes. Once a complete HDLC frame is decoded it calls `_msgRxCB` (registered by `ProtocolExchange`) with a fully-populated `CommsChannelMsg`. The message has `protocol = MSG_PROTOCOL_RICREST` and a payload whose first byte is the RICREST element code.
+3. **ProtocolRICSerial** uses `MiniHDLC` to deframe the bytes (runs of plain bytes are copied in one go - see [MiniHDLC](RaftHelperClasses#minihdlc)). Once a complete HDLC frame is decoded it calls `_msgRxCB` (registered by `ProtocolExchange`) with a fully-populated `CommsChannelMsg`. The message has `protocol = MSG_PROTOCOL_RICREST` and a payload whose first byte is the RICREST element code.
 
 4. **ProtocolExchange** (in `processEndpointMsg`) sees `MSG_PROTOCOL_RICREST`, decodes the inner `RICRESTMsg`, switches on the element code:
    - `URL` → `processRICRESTURL()` — request string is the URL itself, e.g. `"subscription?action=update&topic=devjson&rateHz=10"`.
@@ -109,13 +109,13 @@ This walks one BLE-delivered REST request through the stack to make the layering
    - `CommandFrame` → JSON command frame (`cmdName` + arbitrary fields).
    - `FileBlock` → a chunk of a file/stream session.
 
-5. **RestAPIEndpointManager::handleApiRequest** is called with the request string and an `APISourceInfo(channelID)`. It splits the request on `/`, looks up the first segment (`subscription`) in its endpoint table, and invokes the matching `RestAPIFunction` callback.
+5. **RestAPIEndpointManager::handleApiRequest** is called with the request string and an `APISourceInfo(channelID)` (which, for a numbered message, allows the handler to [defer its response](#deferred-responses-and-slow-work)). It splits the request on `/`, looks up the first segment (`subscription`) in its endpoint table, and invokes the matching `RestAPIFunction` callback.
 
 6. **The endpoint handler** (in `StatePublisher` for `subscription`) does its work and writes a JSON response into `respStr`.
 
 7. **ProtocolExchange** wraps the response in a `RICRESTMsg` with element code `CmdRespJSON`, sets it as a response to the original message (`endpointMsg.setAsResponse(cmdMsg)` — which copies channelID and msgNumber so the response goes back to the right place), and calls `getCommsCore()->outboundHandleMsg(endpointMsg)`.
 
-8. **CommsChannelManager** routes the outbound message to the channel matching `channelID`, which encodes it via its protocol codec (`encodeTxMsgAndSend()`) and calls the channel's `outboundHandleMsgCB`. In our case this is `BLEGapServer::sendBLEMsg`, which writes the bytes to the GATT notify characteristic.
+8. **CommsChannelManager** queues the response on the channel matching `channelID`. On its loop it encodes it via the channel's protocol codec (`encodeTxMsgAndSend()`, which HDLC-encodes in one pass straight into the outgoing message) and calls the channel's `outboundHandleMsgCB`. In our case this is `BLEGapServer::sendBLEMsg`, which queues the bytes to be sent on the response characteristic as notifications or indications, in pieces sized from the connection's MTU.
 
 The same handler — `subscription` — would have been reached if the same request arrived as an HTTP GET, a serial RICSerial frame, or a `CommandFrame` JSON `{"cmdName":"subscription", …}` over BLE. The `channelID` differs, so subsequent publish messages are sent only to the channel that originated the subscription.
 
@@ -124,10 +124,18 @@ The same handler — `subscription` — would have been reached if the same requ
 HTTP requests do not flow through `ProtocolExchange`:
 
 1. `RaftWebServer` receives the request and matches it against its internal handlers.
-2. The `RaftWebHandlerRestAPI` handler calls `RestAPIEndpointManager::handleApiRequest()` directly, with `APISourceInfo(CHANNEL_ID_REST_API)`.
-3. The response string returned by the endpoint handler is sent back as the HTTP response body.
+2. The `RaftWebHandlerRestAPI` handler creates a `RaftWebResponderRestAPI`, which calls the endpoint's main callback with `APISourceInfo(CHANNEL_ID_REST_API)` - for a GET from its loop, for a POST (or other method) once the whole request body has been received. Either way the endpoint may [defer its response](#deferred-responses-and-slow-work).
+3. The response string returned by the endpoint handler (or completed later) is sent back as the HTTP response body.
 
 `POST` bodies and chunked uploads use additional callbacks on the registered endpoint (`callbackBody`, `callbackChunk`); see [Adding REST API Endpoints](RaftRestAPIEndpoints).
+
+## Deferred responses and slow work
+
+Everything above runs on the main task, which also runs every SysMod's `loop()`, so a request handler that takes long holds up the whole device (polling, publishing, other links). The aim is to keep each main-loop pass short (around 10 ms) and do slow work elsewhere:
+
+- A handler that can't answer at once **defers** its response: it returns `RAFT_RESP_DEFERRED`, does the work from its `loop()` a step at a time, in a task, or on the [file system worker](FileSystem), and completes the response later on the main task. HTTP, RICREST messages with a non-zero message number (serial, BLE, WebSocket), the serial console's typed commands, command files and the remote logger can all take a deferred response. See [Deferred Responses](RaftRestAPIEndpoints#deferred-responses-long-running-requests).
+- File uploads are written, and file downloads and static web files read, on the file system worker rather than in the main loop.
+- `SysManager` reports a SysMod whose `loop()` takes longer than `slowSysModMs` (default 50 ms) - see [SysManager](RaftSysManager#slow-sysmod-reporting).
 
 ## Bridges
 

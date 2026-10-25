@@ -7,22 +7,26 @@
 | `central`  | Enables BLE central role (scanning only). This is used to support IoT devices like BTHome which broadcast their state in advertisements. Connection to peripherals is not currently supported in Raft. | `bool`  | `false`  | |
 | `busConnName`  | The name of the bus connection used for the BLE central role when disseminating data.  | `string`  | Empty string  | `"BLEBus"`  |
 | `mtuSize`  | Preferred MTU size for BLE communication. This can have a significant impact on throughput and should ideally be set at the max value which is 512 unless there is a good reason not to do so.  | `int`  | `512`  |  |
-| `maxPktLen`  | Maximum packet length for BLE communication. The Raft comms sub-system breaks messages larger than this into chunks to avoid overloading the channel. | `int`  | `500`  |   |
-| `outQSize`  | Size of the outbound message queue. The Raft comms sub-system uses queues to decouple tasks used to generate and send BLE messages. This setting needs to be large enough that the queue doesn't overflow and optimal setting will depend on sending rate, system load and memory availability.  | `int`  | `30`  |  |
+| `maxPktLen`  | Block size of the BLE comms channel: RICREST file uploads over BLE use blocks of up to 2/3 of it (333 bytes by default). Outbound packets are sized from the connection's ATT MTU (MTU − 12); `maxPktLen` is only used for them when there is no connection MTU. See [GATT service layout](RaftBLEManagerSysMod#gatt-service-layout). | `int`  | `500`  |   |
+| `outQSize`  | Size of the outbound queue for responses and other non-publish messages (publishes have their own queue, `pubQSize`). The Raft comms sub-system uses queues to decouple tasks used to generate and send BLE messages. This setting needs to be large enough that the queue doesn't overflow and optimal setting will depend on sending rate, system load and memory availability.  | `int`  | `30`  |  |
 | `taskEnable`  | If `true`, a separate task is used for sending BLE messages. This doesn't seem to significantly improve performance so is normally not enabled.  | `bool`  | `false`  |  |
 | `taskCore`  | Core on which the BLE sending task runs.  | `int`  | `0`  |  |
 | `taskPriority`  | Priority of the BLE sending task.  | `int`  | `1`  |  |
 | `taskStack`  | Stack size of the BLE sending task.  | `int`  | `4000`  |   |
-| `sendUseInd`  | Sends using indication instead of notification. This affects performance when sending from the device as Notifications are not acknowledged and Indications are.  | `bool`  | `true`  |  |
-| `minMsBetweenSends`  | Minimum time between sending outbound messages (in milliseconds). This can be used to avoid swamping the BLE connection and helps if high priority messages are being sent along with frequent low priority ones.  | `int`  | `50`  |  |
-| `outMsgsInFlightMax`  | Maximum number of outbound messages in flight at a time.  | `int`  | `10`  |  |
-| `outMsgsInFlightMs`  | Timeout for outbound messages in flight (milliseconds).  | `int`  | `500`  |   |
-| `outQResvNonPub`  | Number of queue slots reserved for non-publish messages. Publish messages are only queued if at least this many slots remain free, ensuring command responses and other high-priority messages are not blocked. Set to 0 to allow publish to use the full queue. A value >= `outQSize` effectively prevents publish messages from being queued.  | `int`  | `10`  |  |
+| `sendUseInd`  | Send responses (and other non-publish messages) using indication instead of notification. Notifications are not acknowledged and indications are, so only one indication is in flight at a time. Can be changed at runtime with `bleconfig/cmdUseInd=0`.  | `bool`  | `true`  |  |
+| `pubUseInd`  | Send publish messages using indication instead of notification. Can be changed at runtime with `bleconfig/pubUseInd=1`.  | `bool`  | `false`  |  |
+| `pubQSize`  | Size of the outbound queue for publish messages. A publish is dropped when it is full.  | `int`  | `30`  |  |
+| `inQSize`  | Length of the BLE comms channel's inbound queue (messages).  | `int`  | `100`  |  |
+| `minMsBetweenSends`  | Minimum time between sending notifications (in milliseconds). Doesn't apply to indications, which are paced by their acknowledgements.  | `int`  | `5`  |  |
+| `outMsgsInFlightMax`  | Read but not currently used: only one indication is in flight at a time.  | `int`  | `10`  |  |
+| `outMsgsInFlightMs`  | Timeout for an indication in flight (milliseconds); after it the next message is sent.  | `int`  | `500`  |   |
+| `outQResvNonPub`  | Read but not currently used: publishes have their own queue (`pubQSize`), so they can't fill the queue responses use.  | `int`  | `10`  |  |
 | `llPacketTimePref`  | Preferred Link Layer packet time (in microseconds).  | `int`  | `2500`  |  |
 | `llPacketLengthPref`  | Preferred Link Layer packet length.  | `int`  | `251`  |  |
 | `maxConns`  | Centrals connected at once (1 or 2). With 2 the device keeps advertising while one is connected, and the connection that sends a command is the session; with 1 it doesn't advertise while connected. See [Connections](RaftBLEManagerSysMod#connections).  | `int`  | `2`  | NimBLE's `CONFIG_BT_NIMBLE_MAX_CONNECTIONS` must be at least this |
 | `idleConnDropMs`  | While two centrals are connected, one that has sent no command this long after connecting is disconnected (0: never).  | `int`  | `8000`  |  |
-| `advIntervalMs`  | BLE advertising interval (in milliseconds). Selecting a longer advertising interval reduces power consumption which can be important when running on batteries.  | `int`  | `0` (uses NimBLE default)  |   |
+| `adName`  | Advertising name. If empty the friendly name is used, or if that isn't set the system name.  | `string`  | Empty string  |   |
+| `advIntervalMs`  | BLE advertising interval (in milliseconds). Selecting a longer advertising interval reduces power consumption which can be important when running on batteries. `0` uses the NimBLE default.  | `int`  | `250`  |   |
 | `advManufID`  | BLE advertising manufacturer ID  | `string`  | `0x004c` (Espressif)  |   |
 | `advManufData`  | BLE advertising manufacturer data  | `string`  | `0x123456`  | Hex data is added to the manufacturer data field after ID. |
 | `advManufValue`  | BLE advertising manufacturer value | `string`  | `serialNo`  | Add a value to the manufacturer data field - Serial No is currently all that is supported |

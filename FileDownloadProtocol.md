@@ -1,6 +1,6 @@
 # File Download Protocol (OKTO)
 
-The File Download OKTO Protocol handles downloading files from a Raft device to a connected client (e.g. via BLE or WebSocket). It uses a batch-acknowledged block transfer with flow control and CRC integrity checking.
+The File Download OKTO Protocol handles downloading files from a Raft device to a connected client (e.g. via BLE or WebSocket). It uses a batch-acknowledged block transfer with flow control and CRC integrity checking. Uploads to the device use the same scheme in the other direction — see [Uploads (ufStart)](#uploads-ufstart).
 
 ## Protocol Flow
 
@@ -22,10 +22,10 @@ The client initiates a download by sending a `dfStart` command:
 
 | Field | Description |
 |-------|-------------|
-| `fileName` | Path to the file on the device filesystem |
+| `fileName` | Path to the file on the device filesystem; `/local/...` or `/sd/...` names the file system, otherwise the default one is used |
 | `fileType` | Source type, typically `"fs"` for filesystem |
-| `batchMsgSize` | Requested block size in bytes |
-| `batchAckSize` | Number of blocks per batch before requiring an ack |
+| `batchMsgSize` | Requested block size in bytes (default 5000) |
+| `batchAckSize` | Number of blocks per batch before requiring an ack (default 40) |
 | `crcAt` | **Optional.** Set to `"end"` to defer CRC computation. Omit for legacy behaviour (CRC at start). |
 
 The server responds with:
@@ -44,11 +44,17 @@ The server responds with:
 
 | Field | Description |
 |-------|-------------|
-| `batchMsgSize` | Actual block size (may be clamped by channel limits) |
+| `batchMsgSize` | Actual block size: the requested size limited to between 20 bytes and the channel's maximum outbound block size |
 | `batchAckSize` | Actual batch ack size |
 | `streamID` | Non-zero session identifier for this transfer. The FILEBLOCK field can represent `1..255`; `0` is reserved internally as `FILE_STREAM_ID_ANY` and is not a valid data-block session ID. |
 | `fileLen` | Total file size in bytes |
 | `crc16` | **Present only when CRC is computed at start** (legacy mode or old firmware). CRC-16/CCITT of the entire file, hex-encoded. |
+
+If the download can't start — for example the file doesn't exist — the reply is a failure, so the client needn't wait for a timeout:
+
+```json
+{"req": "dfStart", "reason": "sessionNotStarted", "rslt": "fail"}
+```
 
 ### Data Blocks
 
@@ -114,6 +120,8 @@ The server responds with:
 
 The `crc16` field is present when CRC was deferred to the end (`"crcAt": "end"` in dfStart). The client verifies the file integrity by computing CRC-16/CCITT over the received data and comparing.
 
+With the CRC at the end, the session waits for `dfEnd` for up to 2 s (`END_MSG_WAIT_MS`) after the last data has been acknowledged. A `dfEnd` sent later finds no session and gets a plain `{"rslt":"ok"}` without `crc16`, so send it straight after the final `dfAck`. (Without `crcAt`, the session ends as soon as the last data is acknowledged.)
+
 ### Cancel (dfCancel)
 
 Either side can cancel the transfer:
@@ -173,6 +181,68 @@ The `crcAt` field provides seamless backward compatibility between old and new v
 - **Max retries**: `MAX_BATCH_BLOCK_ACK_RETRIES` (10) before cancelling
 - **Heap throttling**: Blocks are paused when free internal heap drops below `HEAP_LOW_WATER_MARK_BYTES` (35KB)
 - **Overall timeout**: `DOWNLOAD_FAIL_TIMEOUT_MS` (2 hours) to accommodate slow BLE transfers
+- **Reads off the main loop**: each block is read on the [file system worker](FileSystem#the-file-system-worker), and the next block is read ahead while the current one is sent. While a read is in progress the block read returns `RAFT_BUSY` and the block is sent on a later pass, without waiting another `MIN_TIME_BETWEEN_BLOCKS_MS`.
+- **Read errors**: a block that can't be read cancels the transfer (`dfCancel` with reason `readError`).
+
+## Uploads (ufStart)
+
+A file (or firmware) upload over RICREST uses `ufStart`, file blocks from the client, `okto` acks from the device and `ufEnd`. (HTTP uploads use `fileupload` instead — see [FileManager](RaftFileManagerSysMod#rest-endpoints-exposed).)
+
+```json
+{
+  "cmdName": "ufStart",
+  "reqStr": "fileupload",
+  "fileType": "fs",
+  "fileName": "/sd/data/log.csv",
+  "fileLen": 45678,
+  "batchMsgSize": 800,
+  "batchAckSize": 20
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `fileType` | `"fs"` (or `"file"`) for a file; `"fw"` (or `"ricfw"`) for a firmware update (see [OTA Update Flow](OTAUpdateFlow)); `"rtstream"` for a [real-time stream](RealTimeStreams) |
+| `fileName` | Where to write the file. A name starting `/local/` or `/sd/` names the file system; otherwise the default file system is used. Send `/<fs>/<path>` to be sure which file system is used (see [File System](FileSystem#c-api) on how names are resolved). |
+| `fileLen` | File length in bytes |
+| `batchMsgSize` | Requested block size (default 5000) |
+| `batchAckSize` | Requested blocks per ack (default 40) |
+
+The reply gives the sizes actually used, and the `streamID`, which the client must use:
+
+```json
+{"req": "ufStart", "batchMsgSize": 800, "batchAckSize": 20, "streamID": 2, "rslt": "ok"}
+```
+
+The device reduces the requested sizes:
+
+- The block size is limited to between 20 bytes and **2/3 of the channel's maximum inbound block size** (e.g. 800 bytes for a channel whose inbound block is 1200 bytes).
+- Block size × batch size is limited to 50000 bytes (`MAX_TOTAL_BYTES_IN_BATCH`); the batch size is reduced.
+- The batch must fit in memory: each block is held about four times over while it is received, and half the largest free memory block (after a 16 KB margin) may be used. When memory is short the batch size, and then the block size, are reduced.
+
+A repeat `ufStart` for an upload that has already received data fails with `transferInProgress`.
+
+### Blocks and acks
+
+Blocks are FILEBLOCK frames carrying the `streamID` and file position, as for downloads. The device acks with `{"req":"ufBlock","okto":<position>,"rslt":"ok"}`:
+
+- after the first block, after every `batchAckSize` blocks, and after the final block;
+- at once, with the position wanted, on the first block out of sequence (blocks out of sequence are dropped);
+- on a timer if blocks stop arriving: after 5 s while fewer than two blocks have been received, then after 1 s. After 4 timer acks with no blocks in between, the upload is cancelled (`ufCancel`, reason `failRetries`).
+
+The client resends from the `okto` position (go-back-N).
+
+### Writes in the background
+
+File uploads are written on the [file system worker](FileSystem#the-file-system-worker), not in the main loop, and a firmware upload is written on it by [ESPOTAUpdate](RaftESPOTAUpdateSysMod). An ack is **held back while blocks received are still being written**, and sent once they are, so the client is never more than a batch ahead of what is on the file system (or in flash). While writes are pending no timer acks are sent.
+
+If a background write fails, the error sticks: later blocks aren't written, and the upload is cancelled with `ufCancel` and reason `failFileWrite` (`failOTAWrite` for firmware). When [write pacing](RaftFileManagerSysMod#write-pacing) is holding off writes, the device leaves received RICREST messages queued (on every channel) until the hold-off ends, so the acks — and the client — slow down.
+
+The upload's session ends when the final block has been written. `ufEnd` replies ok, including when the session has already ended.
+
+The device doesn't check the `CRC16` field of `ufStart` for file uploads; check the file afterwards with [`filehash`](RaftFileManagerSysMod#filehash).
+
+For real-time streams that use `ufStart`, see [Real-Time Streams](RealTimeStreams) and [ProtocolExchange](ProtocolExchange).
 
 ## Implementation
 
@@ -181,7 +251,8 @@ Server-side files in `RaftCore/components/comms/`:
 | File | Purpose |
 |------|---------|
 | `FileStreamProtocols/FileDownloadOKTOProtocol.h/.cpp` | Protocol state machine, block sending, ack handling, CRC modes |
-| `ProtocolExchange/FileStreamSession.h/.cpp` | Session management, file chunker access, CRC callback |
+| `FileStreamProtocols/FileUploadOKTOProtocol.h/.cpp` | Upload protocol: block and batch sizing, acks (held while blocks are written), timer acks |
+| `ProtocolExchange/FileStreamSession.h/.cpp` | Session management, file chunker access, CRC callback, reads and writes on the file system worker |
 | `FileStreamProtocols/FileStreamBase.h` | Base class with callback type definitions |
 
 Client-side files in `raftjs/src/`:
@@ -190,5 +261,3 @@ Client-side files in `raftjs/src/`:
 |------|---------|
 | `RaftFileHandler.ts` | File download orchestration, CRC verification |
 | `RaftTypes.ts` | Response type definitions, including `RaftFileStartResp` and `RaftFileDownloadResult` |
-
-For upload-style finite and open-ended streams that use `ufStart`, see [Real-Time Streams](RealTimeStreams) and [ProtocolExchange](ProtocolExchange).

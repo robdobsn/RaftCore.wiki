@@ -68,6 +68,7 @@
 - [MotorControl Overview](RaftMotorControlOverview)
 - [MotorControl Config](RaftMotorControlConfiguration)
 - [MotorControl Commands](RaftMotorControlCommands)
+- [Camera](RaftCamera)
 
 **ROS 2**
 - [RaftROS](RaftROS)

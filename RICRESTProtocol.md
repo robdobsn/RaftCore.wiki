@@ -32,14 +32,39 @@
 
 ### RICSerial framing
 
-`ProtocolRICSerial` uses `MiniHDLC` to deframe a byte stream:
+`ProtocolRICSerial` uses [`MiniHDLC`](RaftHelperClasses#minihdlc) to frame and deframe a byte stream:
 
-- `0x7E` is the FLAG byte that delimits frames.
-- `0x7D` is the ESCAPE byte; the byte that follows is XOR'd with `0x20`.
-- Each frame ends with a CRC.
+```
+E7 | esc(header + payload) | esc(crcHi) | esc(crcLo) | E7
+```
+
+- `0xE7` is the frame boundary byte that starts and ends each frame.
+- `0xD7` is the escape byte. A `0xE7` or `0xD7` in the frame (including in the CRC) is sent as `0xD7` followed by the byte XOR `0x20`; no other bytes are escaped.
+- The CRC is CRC-16/CCITT-FALSE (polynomial `0x1021`, initial value `0xFFFF`, `crc16("123456789") = 0x29B1`) over the unescaped header and payload, sent high byte first.
 - The bytes inside the frame are the `CommsChannelMsg` header followed by its payload (see below).
+- The device drops a frame longer than `MaxRxMsgLen` (5000 bytes, or 200000 with PSRAM) or with a bad CRC. The boundary and escape bytes and the limits can be changed in the SysType (see [ProtocolExchange → Configuration](ProtocolExchange#configuration)).
 
-This is the framing used over **UART** and **BLE GATT** characteristics, where the byte stream has no inherent message boundary.
+This is the framing used over **UART**, **BLE GATT** characteristics and (by default) **WebSockets**. A frame can span several BLE writes or notifications.
+
+- **Serial:** the [SerialConsole](RaftSerialConsoleSysMod) shares the port with log text and typed commands, so the HDLC bytes are re-encoded by `ProtocolOverAscii` so that every byte sent has its top bit set. Received bytes `>= 0x80` go to the OverAscii decoder and then to HDLC; bytes `< 0x80` are text.
+
+  | Byte | Sent as |
+  |---|---|
+  | `00`-`0F` | `85`, `(b ^ 0x20) \| 0x80` |
+  | `10`-`7F` | `b \| 0x80` |
+  | `80`-`8F` | `8E`, `b ^ 0x20` |
+  | `90`-`FF` | `8F`, `b` |
+
+- **WebSocket:** each HDLC frame is sent as a binary WebSocket message at `ws://<host>/<pfix>` (`pfix` default `ws`), with no OverAscii encoding.
+- **BLE:** frames are written to the command characteristic and responses arrive on the response characteristic (see [BLEManager](RaftBLEManagerSysMod#gatt-service-layout)).
+
+**Test vectors** (a URL request with message number 1, the URL followed by a NUL as raftjs sends it; the device doesn't need the NUL):
+
+| Request | Frame |
+|---|---|
+| `v` | `e7 01 02 00 76 00 f4 ca e7` |
+| `filelist` | `e7 01 02 00 66 69 6c 65 6c 69 73 74 00 d1 dc e7` |
+| `v`, message number `0xE7` (escaped) | `e7 d7 c7 02 00 76 00 02 43 e7` |
 
 ### RICFrame framing
 
@@ -68,7 +93,7 @@ byte 1   : (msgTypeCode << 6) | (msgProtocolCode & 0x3f)
 bytes 2+ : payload
 ```
 
-So at the API level RICSerial and RICFrame produce identical `CommsChannelMsg` objects — they differ only in how the bytes are framed for the underlying transport.
+So at the API level RICSerial and RICFrame produce identical `CommsChannelMsg` objects — they differ only in how the bytes are framed for the underlying transport. A RICREST command is therefore `[msgNum, 0x02, elemCode, ...]` and its response `[msgNum, 0x42, 0x01, json..., 0x00]`.
 
 ## RICREST element format
 
@@ -77,8 +102,8 @@ When `msgProtocolCode == MSG_PROTOCOL_RICREST` (`2`), the payload begins with a 
 | Code | Name | Inbound role | Outbound role |
 |---|---|---|---|
 | `0` | `URL` | Request as URL string (`endpoint/path?query=...`). | — |
-| `1` | `CMDRESPJSON` | Request as JSON `{ "reqStr": "...", … }`. | Response wrapping the endpoint's JSON output. |
-| `2` | `BODY` | Body chunk for a prior URL request (POST-style data). | — |
+| `1` | `CMDRESPJSON` | Decoded but not acted on (no response). | Response wrapping the endpoint's JSON output. |
+| `2` | `BODY` | POST-style body chunk. Decoded, but POST over RICREST isn't implemented (no response). | — |
 | `3` | `COMMAND_FRAME` | JSON `{ "cmdName": "...", … }` flattened into a query string. | — |
 | `4` | `FILEBLOCK` | A binary chunk of a file/stream session. | A binary chunk of a file/stream session. |
 
@@ -98,13 +123,13 @@ byte 0     : 0x01
 bytes 1..n : ASCII JSON object
 ```
 
-Inbound: the JSON contains a `reqStr` field (and optionally other fields). The framework treats `reqStr` as if it were a URL element.
-
-Outbound: the JSON is the endpoint's response document, e.g.
+Outbound: the JSON is the endpoint's response document followed by a NUL byte, e.g.
 ```json
 {"req":"subscription","rslt":"ok"}
 ```
 The outbound message is marked as a response (msg type code `1`) and reuses the original message's `msgNumber` so the requester can match request to response.
+
+Inbound: a `CMDRESPJSON` element is decoded (its `reqStr` field is read as the request name) but `ProtocolExchange` doesn't act on it and sends no response. Send requests as `URL` or `COMMAND_FRAME` elements.
 
 ### `BODY` (code 2)
 
@@ -115,7 +140,7 @@ bytes 5..8   : totalBytes     (uint32, big-endian)   ← total body length
 bytes 9..n   : binary payload
 ```
 
-Used to deliver a multi-chunk request body to a previously-registered URL endpoint.
+Intended for a multi-chunk request body (POST over RICREST). It is decoded, but `ProtocolExchange` doesn't implement it and sends no response, so POST endpoints (e.g. `fileupload`, `postsettings`) can't be used over RICREST; uploads use the [file transfer](#file-transfers) commands instead.
 
 ### `COMMAND_FRAME` (code 3)
 
@@ -124,7 +149,7 @@ byte 0     : 0x03
 bytes 1..n : ASCII JSON object with at least a "cmdName" field
 ```
 
-The JSON is converted into a request string of the form `cmdName?<flattened-fields>` and dispatched via the same path as a URL element. This is convenient for senders that prefer to encode all parameters as JSON instead of a URL.
+The JSON is converted into a request string of the form `cmdName?<flattened-fields>` and dispatched via the same path as a URL element. This is convenient for senders that prefer to encode all parameters as JSON instead of a URL. The file transfer commands (`ufStart`, `dfStart` etc. - see [File transfers](#file-transfers)) are command frames handled by the file/stream sessions rather than REST endpoints.
 
 ### `FILEBLOCK` (code 4)
 
@@ -156,19 +181,41 @@ This limits the per-block file/stream position field to 24 bits. Protocol implem
 | BLE GATT characteristic | RICSerial (HDLC) |
 | UART / RS-232 | RICSerial (HDLC) |
 | TCP socket | RICFrame |
-| WebSocket (binary) | RICFrame |
-| WebSocket (text-only) | RICJSON |
+| WebSocket (binary) | RICSerial (the [WebServer](RaftWebServerSysMod#websocket-entry) default `pcol`, used by raftjs and RaftCLI) or RICFrame |
 | HTTP REST | none — use the URL directly via `RestAPIEndpointManager` |
+
+A RICJSON channel passes each received JSON object (`{"cmdName":...}`) to the endpoint as a raw command frame, but the response isn't sent back, so it only suits commands whose reply isn't needed.
 
 ## Message numbering and matching
 
 For request/response correlation:
 
-- The sender allocates a `msgNumber` in 0..255 (rolling).
+- The sender numbers its requests 1..255, wrapping back to 1. Message number 0 means unnumbered; the device uses it for messages it sends on its own (e.g. upload timer acks, cancel notices, download blocks).
 - The framework's response path calls `endpointMsg.setAsResponse(cmdMsg)` which copies the `channelID` and `msgNumber` from the original request.
 - Receivers match responses to requests on `(channelID, msgNumber, msgTypeCode == RESPONSE)`.
+- A response may come later than responses to requests sent after it: an endpoint can [defer its response](ProtocolExchange#deferred-responses) to a numbered request. If a request is resent with the same message number while its response is still deferred, the device ignores the resend, so a client can safely retry with the same number.
 
 Asynchronous messages (publishes, reports) use `MSG_TYPE_PUBLISH` / `MSG_TYPE_REPORT` and a different msgNumber stream.
+
+## File transfers
+
+Files are uploaded and downloaded over RICREST with `COMMAND_FRAME` commands (`cmdName` below) and `FILEBLOCK` elements, handled by the file/stream sessions in [ProtocolExchange](ProtocolExchange#file-and-stream-sessions). The replies are `CMDRESPJSON` responses.
+
+### Upload (`ufStart` / blocks / `ufEnd`)
+
+1. **`ufStart`**, e.g. `{"cmdName":"ufStart","reqStr":"fileupload","fileType":"fs","fileName":"/local/a.txt","fileLen":2048,"batchMsgSize":800,"batchAckSize":10}`.
+   - `fileType`: `fs` or `file` (or empty) for a file, `fw` or `ricfw` for a firmware update ([OTA Update Flow](OTAUpdateFlow)), `rtstream` for a [real-time stream](RealTimeStreams).
+   - `batchMsgSize` (block size, default 5000) and `batchAckSize` (blocks per acknowledgement, default 40) are requests. The device clamps the block size to between 20 bytes and 2/3 of the channel's `inboundBlockLen` (800 bytes on serial and on WebSocket without PSRAM, 16000 on WebSocket with PSRAM, 333 on BLE), limits block × batch to 50000 bytes, and reduces both if the memory isn't there.
+   - The reply gives the values used and the session's stream ID: `{"req":"ufStart","batchMsgSize":800,"batchAckSize":10,"streamID":1,"rslt":"ok"}`. Always use the values in the reply.
+   - A `CRC16` field is accepted, but the device doesn't check it; check an upload afterwards with `filehash` (see [FileManager](RaftFileManagerSysMod)).
+2. **Blocks:** `FILEBLOCK` elements carrying the stream ID and the position of the data, e.g. `[msgNum, 0x02, 0x04, streamID, pos>>16, pos>>8, pos, data...]`.
+3. **Acks:** the device replies `{"req":"ufBlock","okto":N,"rslt":"ok"}` (as the response to a block, or with message number 0 when it is sent later) - `N` is the number of bytes accepted so far - after the first block, after every `batchAckSize` blocks, and after the last block. File blocks are written on the file system worker (firmware by the firmware updater), and an ack is only sent once the blocks it covers are written. A block at an unexpected position is dropped (the first one is acked at once so the host can resend from `okto`). If no blocks arrive the device sends timer acks: after 5 s while fewer than two blocks have arrived, then after 1 s; after 4 timer acks with no block it cancels the upload (`failRetries`). The host sends the first block, then batches of `batchAckSize`, waits for `okto` and resumes from it (go-back-N).
+4. **`ufEnd`** gets `{"req":"ufEnd","rslt":"ok"}`. The session normally ends by itself after the last block, and a `ufEnd` that finds no session still gets ok.
+5. **`ufCancel`** (with an optional `reason`) cancels an upload from the host. The device sends a response with `"cmdName":"ufCancel","reason":...` (message number 0) when it cancels one itself (e.g. `failFileWrite`, `failOTAWrite`, or after the timer acks).
+
+### Download (`dfStart` / blocks / `dfEnd`)
+
+`dfStart` opens a download session; the device then sends the file as `FILEBLOCK` elements (as commands with message number 0), at most one block every 100 ms, and the host acknowledges with `dfAck` (`okto`, no reply). `dfEnd` ends it, and `dfCancel` cancels it. A `dfStart` for a file that doesn't exist is refused with `"reason":"sessionNotStarted"`. See [File Download Protocol (OKTO)](FileDownloadProtocol) for the details.
 
 ## Related
 

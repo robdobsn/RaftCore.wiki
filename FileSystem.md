@@ -142,7 +142,7 @@ The FileSystem mount sequence happens during the FileManager SysMod's `setup()`.
 3. SD is initialised if `SDEnabled`. Mount failure is logged but never fatal.
 4. The cache is primed (10 service iterations) so the first `filelist` call returns immediately.
 
-The cache (enabled with `CacheFileSysInfo`) is critical for serving Web UI listings on resource-constrained boards — `getFilesJSON()` uses it directly when the request is for the FS root.
+The cache (enabled with `CacheFileSysInfo`) is critical for serving Web UI listings on resource-constrained boards — `getFilesJSON()` uses it directly when the request is for the FS root. After boot, a cache made out of date (e.g. by closing a file that was written) is refreshed on the [file system worker](#keeping-file-system-work-off-the-main-loop), not in the main loop.
 
 ## C++ API
 
@@ -192,14 +192,101 @@ Use [`FileSystemChunker`](https://github.com/robdobsn/RaftCore/blob/main/compone
 
 A few invariants worth knowing:
 
-- **Single mutex.** `FileSystem` serialises every operation with `_fileSysMutex`. Long reads or writes block other callers, so chunk large operations rather than holding the file open across many `loop()` iterations.
-- **Writes hold up the caller, and everything else.** A flash write or erase disables the flash cache on both cores while it runs, so every task running from flash stops. On an ESP32-S3 with LittleFS, a 1 KB write takes about 2-3 ms, up to 13 ms, and a write that needs a new block erased up to about 50 ms. Write from the main loop in chunks of about 1 KB (the DataLogger writes 1 KB per `loop()` call), and don't do a long run of writes in one call.
+- **A lock for each file system.** `FileSystem` serialises operations with one lock for `local` and another for `sd`, so a slow write to one doesn't hold up the other. Every call waits for its file system's lock with no timeout, so a long run of reads or writes holds up every other user of that file system: work in pieces (about 4 KB) rather than in one long call. An open `FILE*` uses the lock of the file system it was opened on (`FileSystem` keeps a list of the files open on the SD card for this, so open and close files with `fileOpen()` and `fileClose()`).
+- **Writes are slow and can stop everything.** See [Keeping file system work off the main loop](#keeping-file-system-work-off-the-main-loop): do slow file system work on the file system worker, not in `loop()`.
 - **`getFileContents` allocates from PSRAM if available.** It returns `nullptr` if the file is larger than ~⅓ of the largest available allocation block. For files larger than that, use the streamed API or a `FileSystemChunker`.
-- **Filenames may include the FS name.** `"/local/foo.txt"`, `"local/foo.txt"` and `"foo.txt"` (with `fileSystemStr="local"`) all resolve to the same path.
+- **Filenames may include the FS name.** `"/local/foo.txt"`, `"local/foo.txt"` and `"foo.txt"` (with `fileSystemStr="local"`) all resolve to the same path. A name containing `local/` or `sd/` anywhere is taken as a full path on that file system (so `backup/nonlocal/x` is treated as `local`); start such names with `/local/` or `/sd/` to be unambiguous.
+
+## Keeping file system work off the main loop
+
+The main loop should not be held up for more than about 10 ms. File system work often takes longer: a LittleFS write that needs a 4 KB flash block erased can take 50-160 ms, an SD write of a few KB tens of ms, and reading a 200 KB file to work out its hash took 469 ms (LittleFS) and 906 ms (SD) when it ran in the main loop.
+
+### The file system worker
+
+`FileSystemWorker` ([`FileSystemWorker.h`](https://github.com/robdobsn/RaftCore/blob/main/components/core/FileSystem/FileSystemWorker.h)) is one FreeRTOS task shared by everything that does slow file system work. The global instance is `fileSystemWorker`.
+
+| Property | Value |
+|---|---|
+| Stack | 4 KB (`TASK_STACK_BYTES`), in internal RAM — a task that writes to flash can't have its stack in PSRAM |
+| Priority | 1 (`TASK_PRIORITY`), below the main task |
+| Core | The core the main task doesn't use (core 0 unless the main task is on core 0) |
+| Queue | 8 jobs (`QUEUE_LEN`), run one at a time in the order submitted |
+| Created | On first use, and kept for the life of the program |
+
+```cpp
+#include "FileSystemWorker.h"
+
+// Start the work (_jobDone is a std::atomic<bool> member)
+_jobDone = false;
+auto job = [this]() {
+    // Runs on the worker: file system calls only - nothing that expects the main task
+    // (REST replies, SysMod calls, publishing)
+    writeTheData();
+    _jobDone = true;
+};
+if (!fileSystemWorker.submit(job))
+    job();      // Queue full (or the task couldn't be created): do the work here, or fail
+
+// Later, in loop() on the main task
+if (_jobDone.load()) { /* use the result, reply, etc. */ }
+```
+
+`submit()` returns `false` if the job can't be queued; the caller must then do the work itself or fail. Completion is checked from the main task (typically a flag the job sets), and anything that must run on the main task, such as completing a [deferred REST reply](RaftRestAPIEndpoints#deferred-responses-long-running-requests), is done from there. `jobsOutstanding()` gives the number of jobs submitted and not yet finished.
+
+The framework uses the worker for:
+
+| Work | Where |
+|---|---|
+| File upload writes (HTTP, and RICREST on any channel) | `FileStreamSession` — see [uploads](FileDownloadProtocol#uploads-ufstart) |
+| File download reads, a block ahead | `FileStreamSession` — see [File Download Protocol](FileDownloadProtocol) |
+| `filelist`, `fileread`, `filesection`, `filedelete`, `filehash` | [FileManager](RaftFileManagerSysMod#replies-from-the-file-system-worker) (with a deferred reply) |
+| Firmware writes (`esp_ota_*`) | [ESPOTAUpdate](RaftESPOTAUpdateSysMod) |
+| Static files served by the web server, a chunk ahead | [WebServer](RaftWebServerSysMod) (`RaftWebResponderFile`) |
+| File system info cache refreshes | `FileSystem` |
+
+Uploads are written in pieces of up to 4 KB so the file system lock is released between them, and a reader in the main loop (a static web file, a config file) only waits for one piece.
+
+### Flash writes stop the whole chip
+
+Moving a write to the worker takes the file system's own processing out of the main loop, but not the flash hardware time. On the ESP32-S3 (and other ESP32 chips), erasing or programming the flash turns off the flash cache on **both** cores while it runs, so every task running code from flash stops, wherever the write was made. Only code in IRAM keeps running. An SD card is on its own SPI bus, so SD writes don't do this.
+
+Measurements from [`flash-write-blocking-plan.md`](https://github.com/robdobsn/RaftCore/blob/main/devdocs/flash-write-blocking-plan.md) (writing a 200 KB file from a task; longest main loop pass):
+
+| Board | File system | Code from flash | Code from PSRAM (XIP) |
+|---|---|---|---|
+| ESP32-S3, 2 MB PSRAM | SD | 6 ms | 6 ms |
+| ESP32-S3, 2 MB PSRAM | LittleFS | 93-154 ms (about once per 4 KB block) | 6 ms |
+| ESP32-S3-WROOM-1-N16R8 | LittleFS | about 12 ms | 4 ms |
+
+Writing from the main loop instead gave passes of 19-367 ms (depending on board, chunk size and file system), with code from flash or from PSRAM: the main loop waits for its own write.
+
+The flash stall goes away when:
+
+- **The app runs from PSRAM** (`CONFIG_SPIRAM_XIP_FROM_PSRAM=y` in `sdkconfig.defaults`). The app's code and read-only data are copied to PSRAM at boot, so the cache stays on during flash operations. It costs about the size of the app image in PSRAM (1.9 MB of 8 MB on the N16R8 board; on the 2 MB board free memory fell from 2.2 MB to 0.6 MB). Boot was no slower, and on the N16R8 board the main loop and I2C polling ran faster, since code came from octal PSRAM rather than the flash.
+- **The flash chip supports auto-suspend** (`CONFIG_SPI_FLASH_AUTO_SUSPEND`; ESP32-S3 and later, only with the flash chips ESP-IDF lists for it). An erase or program is suspended when the cache needs the flash. Not measured.
+
+Practical guidance:
+
+- Do slow file system work on the worker, not in `loop()`.
+- On a board with enough PSRAM, run the app from PSRAM. Otherwise expect pauses of tens of ms or more (depending on the flash chip) whenever a LittleFS write needs a block erased; [write pacing](RaftFileManagerSysMod#write-pacing) limits how much of the time an upload stalls the system.
+- For heavy logging, prefer an SD card.
+- An OTA update erases and writes the flash too — see [OTA Update Flow](OTAUpdateFlow).
+
+### Slow writes and write pacing
+
+`fileWrite()` counts each write that takes longer than `SLOW_WRITE_THRESHOLD_US` (10 ms) — usually a flash block erase — in `getSlowWriteCount()` and `getSlowWriteMs()` (totals since startup). [SysManager](RaftSysManagerSettings) uses them to note when a slow SysMod loop coincided with a slow file system write, and reports the totals in `sysmoddebug/SysMan` (`fsSlowWrites`, `fsSlowWriteMs`).
+
+With write pacing on, a slow write also starts a hold-off long enough that slow writes take at most a set percentage of the time. Writers that can wait check `isWriteHoldoffActive()`; file uploads then stop taking data (see [write pacing](RaftFileManagerSysMod#write-pacing)).
+
+```cpp
+fileSystem.setWritePacing(30);   // at most 30% of the time in slow writes; 0 = no pacing
+```
+
+The default (`WRITE_PACING_MAX_STALL_PCT_DEFAULT`) is 0 (no pacing) when the app runs from PSRAM (`CONFIG_SPIRAM_XIP_FROM_PSRAM`) or the flash supports auto-suspend (`CONFIG_SPI_FLASH_AUTO_SUSPEND`), since a write then doesn't stop other code, and 30 otherwise. The FileManager sets it from its `WritePacingPct` setting.
 
 ## REST endpoints
 
-The [FileManager SysMod](RaftFileManagerSysMod) exposes a thin wrapper for HTTP/RICREST clients. See [Built-in REST Endpoints](RaftCoreAPI) for the full list — `filelist`, `fileread`, `filedelete`, `fileupload`, `reformatfs`. Folder paths use `~` instead of `/` so they survive URL parsing.
+The [FileManager SysMod](RaftFileManagerSysMod#rest-endpoints-exposed) exposes a thin wrapper for HTTP/RICREST clients — `filelist`, `fileread`, `filesection`, `filehash`, `filedelete`, `fileupload`, `reformatfs`. Folder paths use `~` instead of `/` so they survive URL parsing. See also [Built-in REST Endpoints](RaftCoreAPI).
 
 ## Troubleshooting
 
@@ -211,6 +298,7 @@ The [FileManager SysMod](RaftFileManagerSysMod) exposes a thin wrapper for HTTP/
 | First boot wipes the FS image | Mount failed and `LocalFsFormatIfCorrupt` reformatted | Verify partition subtype; flash the FS image with `idf.py flash` (not just `app-flash`) |
 | `unknownfs sd` from `filelist` | SD not enabled or pins wrong | Enable `RAFT_ENABLE_SD`, set `SDEnabled` and SPI pins, check card |
 | `fileupload` succeeds but file missing | Cache returned stale listing | Either set `CacheFileSysInfo: 0` while debugging, or re-fetch — uploads call `markFileCacheDirty` automatically |
+| `loop sysMod … SLOW … (slow file system write)` during uploads or logging | A LittleFS write erasing a flash block stalls all code running from flash | Run the app from PSRAM (`CONFIG_SPIRAM_XIP_FROM_PSRAM`), or rely on [write pacing](RaftFileManagerSysMod#write-pacing); see [above](#flash-writes-stop-the-whole-chip) |
 
 ## See also
 
@@ -218,5 +306,7 @@ The [FileManager SysMod](RaftFileManagerSysMod) exposes a thin wrapper for HTTP/
 - [Partitions and Flash Layout](PartitionsAndFlashLayout) — defining the `fs` partition.
 - [FileManager SysMod](RaftFileManagerSysMod) — config keys and REST surface.
 - [Built-in REST Endpoints](RaftCoreAPI) — `filelist`, `fileread`, `filedelete`, `fileupload`, `reformatfs`.
-- [File Download Protocol (OKTO)](FileDownloadProtocol) — outbound file streaming.
+- [File Download Protocol (OKTO)](FileDownloadProtocol) — file streaming over RICREST, both directions.
+- [REST API Endpoints — deferred responses](RaftRestAPIEndpoints#deferred-responses-long-running-requests) — replying once work on the worker is done.
+- [`flash-write-blocking-plan.md`](https://github.com/robdobsn/RaftCore/blob/main/devdocs/flash-write-blocking-plan.md) — measurements behind the file system worker.
 - [DataLogger](DataLogger) — autonomous CSV/JSONL logging onto the same FS.

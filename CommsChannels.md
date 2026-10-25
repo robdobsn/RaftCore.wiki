@@ -23,7 +23,7 @@
 3. **Transport SysMods register channels** also from `addCommsChannels()`. Each call to `registerChannel()` returns a `channelID`.
 4. **At runtime** the manager allocates the actual codec object lazily the first time a channel needs to encode or decode.
 5. **Inbound:** the transport calls `inboundHandleMsg(channelID, bytes, len)` whenever it has raw bytes; the manager queues them and the channel's codec deframes them on its next service.
-6. **Outbound:** anything in the system calls `outboundHandleMsg(CommsChannelMsg&)`; the manager finds the channel by ID, encodes via its codec and calls the channel's `outboundHandleMsgCB`.
+6. **Outbound:** anything in the system calls `outboundHandleMsg(CommsChannelMsg&)`; the manager finds the channel by ID, encodes via its codec and calls the channel's `outboundHandleMsgCB`. See [Message queues](#message-queues) for when that happens.
 
 ## `CommsCoreIF` API
 
@@ -123,7 +123,7 @@ private:
 };
 ```
 
-Real transports in the framework: `BLEManager` (registers a `RICSerial` channel over a GATT characteristic), `CommandSerial` (one `RICSerial` channel per UART), `CommandSocket` (TCP server, one channel per connection).
+Real transports in the framework: `BLEManager` (registers a `RICSerial` channel over a GATT characteristic), `SerialConsole` (a channel sharing the console port with log text - see [SerialConsole](RaftSerialConsoleSysMod)), `CommandSerial` (one `RICSerial` channel per UART), `CommandSocket` (TCP server, one channel per connection), and the [WebServer](RaftWebServerSysMod)'s WebSockets (one channel per connection slot).
 
 ## `CommsChannelSettings`
 
@@ -131,14 +131,25 @@ Defaults are defined in `CommsChannelSettings.h`:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `inboundBlockLen` | 1200 | Expected per-message inbound block size in bytes |
+| `inboundBlockLen` | 1200 | Expected per-message inbound block size in bytes. It is what `inboundMsgBlockMax()` returns, and RICREST file uploads on the channel use blocks of at most 2/3 of it, so 800 bytes by default |
 | `inboundBlockLenMax` | 5000 | Maximum inbound block size |
-| `inboundQueueCountMax` | 20 | Max number of queued inbound messages |
-| `inboundQueueBytesMax` | 20000 | Max total bytes queued inbound |
+| `inboundQueueCountMax` | 20 | Max number of queued inbound messages (one arriving when the queue is full is dropped and a warning logged) |
+| `inboundQueueBytesMax` | 20000 | Not currently enforced |
 | `outboundBlockLen` | 5000 | Per-message outbound block size |
 | `outboundQueueMaxLen` | 20 | Max queued outbound messages |
 
-Pass a custom `CommsChannelSettings` to `registerChannel()` to tune per-channel queues — for example, BLE uses the GATT MTU as the block size to avoid fragmentation surprises.
+A value of 0 means the default. Pass a custom `CommsChannelSettings` to `registerChannel()` to tune per-channel queues and block sizes. For example, BLE uses its `maxPktLen` (500 by default) for the block sizes, so its uploads use blocks of up to 333 bytes, and a [WebServer](RaftWebServerSysMod#websocket-entry) WebSocket on a board with PSRAM uses an `inboundBlockLen` of 24000 (blocks of up to 16000 bytes).
+
+## Message queues
+
+`CommsChannelManager::loop()` runs on the main task (the task running `SysManager::loop()`). On each pass, for each channel:
+
+- **Outbound:** it reads the type of the next queued message without copying it (`outboundQueuePeekType()`, which uses `ThreadSafeQueue::peekWith()`) and asks the channel's `outboundCanAcceptCB` whether that type can be sent. If it can, the message is moved out of the queue, encoded by the codec and passed to `outboundHandleMsgCB`. If the callback reports no connection (`noConn`), the message is taken and discarded so the queue doesn't block. At most one outbound message per channel is sent per pass.
+- **Inbound:** one queued block of received bytes is passed to the codec, if the codec is ready for more (`readyForRxData()`).
+
+Commands, responses and reports go through the outbound queue (`outboundQueueMaxLen`). **Publish messages are not queued:** `outboundHandleMsg()` sends a publish at once if the channel can accept it and drops it otherwise, and skips it if any other message is waiting in the channel's queue (unless `IMPLEMENT_PUBLISH_EVEN_IF_OUTBOUND_QUEUE_NOT_EMPTY` is defined). Command responses therefore aren't held up behind publishes.
+
+Codecs are only created on the main task, and some transports' send paths (e.g. WebSockets) are main-task only, so code on another task that sends on a channel should hand the message to the main task first. Queue elements are held in PSRAM where available, and messages are moved through the queues rather than copied - see [ThreadSafeQueue](RaftHelperClasses#threadsafequeue).
 
 ## `CommsChannelMsg`
 
@@ -180,7 +191,7 @@ commsCore.addProtocol(helper);
 
 | Codec | Wire framing | Typical use |
 |---|---|---|
-| `ProtocolRICSerial` | HDLC (`MiniHDLC`), with byte-stuffed FLAGs and CRC | UART, BLE GATT |
+| `ProtocolRICSerial` | HDLC (`MiniHDLC`), with byte-stuffed FLAGs and CRC | UART, BLE GATT, WebSocket (the default `pcol`) |
 | `ProtocolRICFrame` | Two-byte header (`msgNum`, `protocol/type`) + payload | TCP/sockets, where stream framing is provided by the transport |
 | `ProtocolRICJSON` | Plain JSON, no overhead | JSON-only links |
 | `ProtocolROSSerial` | ROS serial format | Legacy ROS bridge |

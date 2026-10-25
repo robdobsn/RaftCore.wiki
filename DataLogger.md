@@ -10,7 +10,7 @@ The **DataLogger** is a SysMod that records device data to on-board flash storag
 - Configurable session duration with automatic stop
 - A start that would produce more data than can sensibly be written is refused, with an explanation - and the rate can be estimated before starting
 - Starting and stopping never hold up the main loop: start and stop reply when they are done (a deferred reply)
-- Double-buffered writes, so the bus polling task never waits for the file system
+- Double-buffered writes, so the bus polling task never waits for the file system; the log file is opened, written and closed on the [file system worker](FileSystem#the-file-system-worker), so the main loop doesn't either
 - Log files stored in `/local/logs/` on the device file system
 
 ## REST API
@@ -206,7 +206,9 @@ The `x` field contains the raw poll response bytes in hex. This can be decoded o
 1. At session start, `registerBusCallbacks()` registers (through DeviceManager) a data callback for each device matching the session configuration; devices still being identified are registered when they are found (waiting for up to 5 s; in a JSONL session also later, checked every 5 s while logging - a CSV file's columns are fixed when it starts).
 2. The bus polling task calls `deviceDataCallback()` when new data is available.
 3. The callback decodes the data (CSV) or hex-encodes it (JSONL), formats the record, and appends it to the active write buffer (in PSRAM).
-4. `loop()` swaps the buffers (when 4 KB is waiting, or every 5 s) and writes the one swapped out to the file 1 KB per call, so the main loop isn't held up for long. Stopping writes out what is left the same way, then closes the file.
+4. `loop()` swaps the buffers (when 4 KB is waiting, or every 5 s) and the one swapped out is written to the file by a job on the [file system worker](FileSystem#the-file-system-worker), in pieces of up to 4 KB (so the file system lock is released between them). The next swap waits until that job is done; records keep going into the active buffer meanwhile. If the worker can't take the job, `loop()` writes the buffer itself, 1 KB per call. Stopping writes out what is left the same way, then closes the file on the worker.
+
+The log file is also opened on the worker when a session starts (creating a file can take a while). Writes to LittleFS still stall all code running from flash while a flash block is erased, unless the app runs from PSRAM - see [Flash writes stop the whole chip](FileSystem#flash-writes-stop-the-whole-chip).
 
 The value formatting (CSV cells, JSON values, array attributes) and the data rate estimate are in `DataLogFormat.h`, which is free of Raft dependencies and tested on the host (`tests/datalogger` in RoboticalAxiom1).
 

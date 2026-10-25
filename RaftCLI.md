@@ -1,6 +1,6 @@
 # Raft command-line interface (CLI)
 
-The RaftCLI project installs an executable program on your machine called `raft`. It is partly a wrapper around the Espressif ESP IDF build tools and also provides a consistent developer experience for scaffolding, building, flashing, serial monitoring, remote logging and OTA update of Raft applications.
+The RaftCLI project installs an executable program on your machine called `raft`. It is partly a wrapper around the Espressif ESP IDF build tools and also provides a consistent developer experience for scaffolding, building, flashing, serial monitoring, remote logging and OTA update of Raft applications, and for managing the files and device type records on a running device over HTTP, WebSocket, USB serial or BLE.
 
 ## What RaftCLI does
 
@@ -14,6 +14,8 @@ RaftCLI handles the following tasks so you don't have to interact with ESP IDF d
 - **Serial Monitor** provides a built-in serial monitor with command history and auto-reconnect
 - **Remote Logging** provides logging and command handling over an IP (WiFi, etc) link directly to the terminal
 - **OTA update** — sends firmware to a device over WiFi/Ethernet
+- **Files on a device** — lists, downloads, uploads and mirrors files (including the app's FSImage) on a running device, over HTTP, WebSocket, USB serial or BLE - see [Devices](#devices)
+- **Device type records** — chooses the records compiled into the firmware and builds, pushes and checks the [device type file](DeviceTypeSources#raft-cli) on a running device
 - **Local library checkouts** — fetches Raft libraries into a project's [`raftdevlibs/`](LocalRaftLibraries) folder for in-place development
 
 For a detailed description of each build stage that happens after RaftCLI invokes the build, see [Raft Build Process](RaftBuildProcess).
@@ -43,12 +45,53 @@ python3 -m pip install esptool
 | `raft monitor` | `raft m` | Serial monitor |
 | `raft debug <args>` | `raft d` | Debug over IP |
 | `raft ota <ip>` | `raft o` | Over-the-air firmware update |
+| `raft fs <command> <device>` | | Manage files on a running device: `list` (`ls`), `df`, `get`, `put`, `cat`, `delete` (`rm`), `sync`, `format`; `raft fs <device>` on its own mirrors the built FSImage - see [Devices](#devices) |
 | `raft ports` | `raft p` | List serial ports |
+| `raft ble scan` | | List the Raft devices in BLE range (name, address, signal strength) |
 | `raft esptool <args>` | `raft e` | Run esptool directly |
 | `raft devtypes` | `raft dt` | Manage device type records: the selection, checks, and device type files on a running device - see [Selecting Device Types](DeviceTypeSources#raft-cli) |
-| `raft libs` | `raft l` | Fetch Raft libraries into `raftdevlibs/` for local development |
+| `raft libs <command>` | `raft l` | Local development libraries in `raftdevlibs/`: `status` (default), `fetch`, `pull`, `link`, `unlink`, `remove` |
+| `raft update-project` | | Bring the `CMakeLists.txt` of an app made by an older `raft new` up to date |
 
 Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysType>` to select a specific SysType.
+
+## Devices
+
+`raft fs` and `raft devtypes` reach a running device over any of its connections. The device is named as:
+
+| Device | Connection |
+|-|-|
+| `192.168.86.52`, `MyDevice.local`, `http://host[:port]` | HTTP: the device's [REST API](RaftCoreAPI) |
+| `ws://host[:port][/path]` | The device's WebSocket (path default `/ws`), using [RICREST](RICRESTProtocol) |
+| `serial:<port>[@baud]`, e.g. `serial:COM4` | The device's USB serial console, using RICREST alongside the log output ([SerialConsole](RaftSerialConsoleSysMod)). `serial:` on its own picks the port |
+| `ble:<name, name prefix or address>` | The device's RICREST BLE service ([BLEManager](RaftBLEManagerSysMod)). `ble:` on its own uses the only Raft device in range |
+
+The device is the first argument, or comes from `-d/--device` or the `RAFT_DEVICE` environment variable:
+
+```bash
+raft fs ls 192.168.86.52 -r                       # list every file
+raft fs get serial:COM4 config.json               # download
+raft fs put ws://MyDevice.local settings.json     # upload (checked with the device's CRC of the file)
+raft fs sync ble:Axiom018 ./webui /web --hash     # mirror a folder
+raft fs MyDevice.local --dry-run                  # mirror the project's built FSImage
+RAFT_DEVICE=serial:COM4 raft devtypes status
+```
+
+- Uploads use the [file upload protocol](ProtocolExchange) over WebSocket, serial and BLE, and an HTTP multipart POST over HTTP. Downloads use `filesection` requests ([FileManager](RaftFileManagerSysMod)) on every connection.
+- `--fs sd` works with a device's SD card (default `local`).
+- Over serial the port is shared with the log: `--show-log` shows it, and `raft monitor` can't have the port open at the same time.
+- In WSL, serial and BLE devices are handed to the Windows `raft.exe` (WSL has no USB serial ports or Bluetooth); `-n` uses WSL's own ports.
+- Rough speeds with an ESP32-S3: HTTP and WebSocket 20-50 KB/s, USB serial 10-16 KB/s up and about 40 KB/s down, BLE 15-25 KB/s up and 5-8 KB/s down.
+
+### BLE
+
+`raft ble scan` lists the Raft devices in range (those advertising a RICREST BLE service). BLE has been tested on Windows only so far. Connections are made with btleplug; RaftCLI:
+
+- writes the response characteristic's CCCD as notify after subscribing (older firmware doesn't count an indicate-only subscription), and sizes its writes from the MTU;
+- remembers each device's address on Windows, so later connections skip the scan;
+- always sends `bledisconnect` when it finishes, including on Ctrl-C, because Windows otherwise keeps the link up after a program exits. If RaftCLI is killed, Windows ends the link about 25 s later; devices with RaftSysMods 1.26 or later keep advertising meanwhile ([BLEManager connections](RaftBLEManagerSysMod)).
+
+`--ble-service`, `--ble-cmd` and `--ble-resp` reach devices with other UUIDs, and `--ble-mtu` overrides the MTU.
 
 ## Flashing from a browser
 
@@ -62,17 +105,20 @@ Writing the file system image replaces the device's files, among them its [devic
 
 ## Local development library checkouts
 
-`raft libs` fetches Raft libraries into a `raftdevlibs/` folder at the project root, where the [Raft build system](LocalRaftLibraries) will pick them up in place of the normal GitHub fetch. This is the recommended way to develop or debug a Raft library against a real application.
+`raft libs` (`raft l`) manages a project's [`raftdevlibs/`](LocalRaftLibraries) folder, where the Raft build system picks up library checkouts in place of the normal GitHub fetch. A library there is either a clone made for the project or a link (symlink, or a junction on Windows) to a repo kept elsewhere.
 
 ```bash
-raft libs                                    # fetch RaftCore, RaftSysMods, RaftI2C, RaftWebServer at main
-raft libs --branch v1.44.1                   # pin to a specific tag
-raft libs --libs RaftI2C RaftSysMods         # fetch a subset only
-raft libs --account my-fork --libs RaftCore  # fetch from a fork
-raft libs --force                            # update existing checkouts even with uncommitted changes
+raft l                                         # status of each library (clone or link, branch, ahead/behind, changes)
+raft l fetch                                   # clone the libraries in RAFT_COMPONENTS at main, or update existing clones
+raft l fetch --branch v1.44.1 --libs RaftCore  # pin a library to a tag
+raft l fetch --account my-fork --libs RaftCore # fetch from a fork
+raft l pull                                    # fast-forward pull every clean library
+raft l link ../../raft                         # link repos from a folder (relative to the app folder)
+raft l unlink                                  # remove links (the linked repos aren't changed)
+raft l remove --libs RaftI2C                   # delete a clone (refused if it holds local work, unless --force)
 ```
 
-Existing repositories are updated with `git fetch --all --tags`, the requested branch/tag/commit is checked out, and a fast-forward pull is attempted for branch refs. The command stops before touching a repo with uncommitted changes unless `--force` is given.
+`fetch` stops before updating a clone with uncommitted changes unless `--force` is given, and never changes linked repos. After a library is added to or removed from `raftdevlibs`, the next `raft build` recreates the SysType's build folder.
 
 See [Local Raft Development Libraries](LocalRaftLibraries) and the [Library Developer Guide](RaftLibraryDeveloperGuide) for what `raftdevlibs/` does at build time.
 

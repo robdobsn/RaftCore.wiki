@@ -22,7 +22,7 @@ app1,     app,  ota_1,   0x1d0000,  0x1b0000,            # 1.6875 MB  App slot 1
 fs,       data, 0x83,    0x380000,  0x080000,            # 512 KB  LittleFS / Web UI
 ```
 
-Total: 4 MB flash. Two equal-sized app partitions plus a small `otadata` are required by [esp_ota](https://docs.espressif.com/projects/esp-idf/en/latest/api-reference/system/ota.html) — see [OTA Update Flow](OTAUpdateFlow). `nvs` is used by [`RaftJson`](RaftJsonAdvanced#nvs-persistence) for runtime-mutable configuration. `fs` (subtype `0x83` = LittleFS) holds the bundled Web UI and any data files placed under `FS_IMAGE_PATH`.
+Total: 4 MB flash. Two equal-sized app partitions plus a small `otadata` are required by [esp_ota](https://docs.espressif.com/projects/esp-idf/en/latest/api-reference/system/ota.html) — see [OTA Update Flow](OTAUpdateFlow). `nvs` is used by [`RaftJson`](RaftJsonAdvanced#persistence-raftjsonnvs) for runtime-mutable configuration. `fs` (subtype `0x83` = LittleFS) holds the bundled Web UI and any data files placed under `FS_IMAGE_PATH`.
 
 This layout is the right starting point for any device that:
 
@@ -73,6 +73,17 @@ When a build runs out of room you will see one of:
 - `Partition table … unaligned` — the offsets and sizes do not line up.
 
 For each, edit `partitions.csv` to grow the affected partition (and shrink another, since total ≤ flash size).
+
+## Writing to flash at runtime
+
+Two partitions are written while the app runs: `fs` (file uploads, logs, config files) and the inactive `app` slot (OTA). On the ESP32-S3 an erase or program of the flash turns off the flash cache on both cores, so all code running from flash stops until it finishes, whichever task made the write. A LittleFS write that needs a 4 KB block erased stalled the main loop for 90-150 ms on one ESP32-S3 board, and about 12 ms on another with faster flash, even when written from a separate task.
+
+This stall is avoided by:
+
+- running the app from PSRAM — `CONFIG_SPIRAM_XIP_FROM_PSRAM=y` in `sdkconfig.defaults` (costs about the app image size in PSRAM); or
+- a flash chip that supports auto-suspend (`CONFIG_SPI_FLASH_AUTO_SUSPEND`, ESP32-S3 and later, specific chips only).
+
+Writes to an SD card don't stall code this way. See [File System — Flash writes stop the whole chip](FileSystem#flash-writes-stop-the-whole-chip) for the measurements and guidance, and [write pacing](RaftFileManagerSysMod#write-pacing) for limiting the stall during uploads when neither option is available.
 
 ## Where the table comes from
 
@@ -150,6 +161,7 @@ I (492) boot: Loaded app from partition at offset 0x20000
 
 - [OTA Update Flow](OTAUpdateFlow) — what `app0` / `app1` / `otadata` are used for.
 - [WebUI Build Pipeline](WebUIBuildPipeline) — what fills the `fs` partition.
-- [Configuration](Configuration) and [RaftJsonAdvanced](RaftJsonAdvanced#nvs-persistence) — what `nvs` is used for.
+- [File System](FileSystem#keeping-file-system-work-off-the-main-loop) — writing to the `fs` partition without holding up the main loop.
+- [Configuration](Configuration) and [RaftJsonAdvanced](RaftJsonAdvanced#persistence-raftjsonnvs) — what `nvs` is used for.
 - [SysTypes](SysTypes) — where `partitions.csv` and `sdkconfig.defaults` live.
 - [ESP-IDF Partition Tables](https://docs.espressif.com/projects/esp-idf/en/latest/api-guides/partition-tables.html) — upstream reference.

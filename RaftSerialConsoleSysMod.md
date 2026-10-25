@@ -8,7 +8,7 @@
 
 - ASCII command entry: type `subscription?topic=devjson&rateHz=10` + Enter.
 - Deferred responses: an endpoint that replies later (e.g. `devman/cmdraw`, `devman/typefile/check`, `datalog?action=start`) can defer its reply, which is written when it is ready - so other commands' replies can come first. Replies include the request, so they can be matched.
-- Binary channel multiplexed on the same UART using `ProtocolOverAscii` (MSB-set bytes carry framed binary; MSB-clear bytes are user input).
+- Binary channel multiplexed on the same UART using `ProtocolOverAscii`: RICSerial (HDLC) frames are re-encoded so every byte has its top bit set, so they share the port with log text and typed input (bytes below `0x80`). See [RICREST Protocol → RICSerial framing](RICRESTProtocol#ricserial-framing) for the encoding. Requests in these frames can have [deferred responses](ProtocolExchange#deferred-responses) like those on any RICREST channel.
 - Registers a [Comms Channel](CommsChannels) so the binary side participates fully in the channel system.
 - XON/XOFF flow control hint via `getXonXoff()`.
 
@@ -20,7 +20,7 @@
     "enable": 1,
     "uartNum": 0,
     "baudRate": 115200,
-    "rxBuf": 1024,
+    "rxBuf": 4096,
     "txBuf": 4096,
     "crlfOnTx": 1,
     "protocol": "RICSerial"
@@ -32,9 +32,20 @@
 | `enable` | `false` | Master switch |
 | `uartNum` | `0` | ESP32 UART number |
 | `baudRate` | `115200` | Baud rate |
-| `rxBuf` / `txBuf` | `1024` / `4096` | Driver buffer sizes (UART, or USB-Serial-JTAG) |
+| `rxBuf` | `1024` on a UART, `4096` on USB-Serial-JTAG | Driver receive buffer size |
+| `txBuf` | `4096` | Driver transmit buffer size |
 | `crlfOnTx` | `true` | Send CRLF on tx line endings |
 | `protocol` | `"RICSerial"` | Protocol codec attached to the binary side |
+
+## Receiving
+
+Each `loop()` reads whatever has arrived (up to 1024 bytes) in one go. The protocol frame bytes in it are decoded from OverAscii and passed to the comms channel as **one** message; text goes to the command line. Processing stops after a complete command line (to run it), and any bytes left are kept for the next loop.
+
+Before RaftSysMods 1.26.0 SerialConsole read at most 100 bytes a loop, one at a time, and a host's protocol frame of more than about 1 KB on the wire was lost (it arrived as many small messages that filled the channel's queue, and the USB-Serial-JTAG driver dropped bytes while its 1024-byte buffer was full). With the bulk read and the 4096-byte USB-Serial-JTAG buffer, file uploads over serial in 800-byte blocks sent one or two at a time work; larger batches (several KB on the wire at once) can still overflow the receive buffer, and are recovered, slowly, by the upload's timer acks.
+
+## Sending protocol frames
+
+Outbound frames are OverAscii-encoded (at most 2 bytes per byte). The encoded frame is built on the stack when it fits in 1000 bytes, and in a heap (PSRAM where available) buffer when it is larger, so a large reply (e.g. a big `filesection`) can't overflow the stack.
 
 ## REST endpoints exposed
 

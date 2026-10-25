@@ -193,6 +193,9 @@ Return a `RaftRetCode` value:
 | `RAFT_INVALID_DATA` | Invalid parameters or request |
 | `RAFT_NOT_IMPLEMENTED` | Feature not implemented |
 | `RAFT_OTHER_FAILURE` | General failure |
+| `RAFT_RESP_DEFERRED` | The response has been deferred with `deferResponse()` and will be sent later (see [Deferred Responses](#deferred-responses-long-running-requests)) |
+
+Apart from `RAFT_RESP_DEFERRED`, the transport sends whatever is in `respStr` (which may be an error response) whatever the return code. Always fill `respStr`: over RICREST an empty response isn't sent at all, so the client only sees a timeout.
 
 ### APISourceInfo Structure
 
@@ -551,7 +554,7 @@ bool MySysMod::apiSlowIsReady(const APISourceInfo& sourceInfo)
 
 ### Deferred Responses (Long-Running Requests)
 
-A handler must not hold up the main loop (keep each call to well under 10 ms). A request that takes longer - a bus transaction, a check of a large file, waiting for a device - can **defer** its reply: the handler returns at once, the work is done a step at a time (from `loop()`, or in a task), and the reply is sent when it is ready. `devman/cmdraw`, `devman/reinit`, `devman/typefile/check` and `/apply`, and the DataLogger's `start` and `stop` do this.
+A handler must not hold up the main loop (keep each call to well under 10 ms). A request that takes longer - a bus transaction, a check of a large file, reading or writing files, waiting for a device - can **defer** its reply: the handler returns at once, the work is done a step at a time (from `loop()`), in a task, or on the [file system worker](FileSystem), and the reply is sent when it is ready. `devman/cmdraw`, `devman/cmdjson`, `devman/reinit`, `devman/typefile/check` and `/apply`, the DataLogger's `start` and `stop`, the [FileManager](RaftFileManagerSysMod)'s file reads, lists, deletes and hashes (done on the file system worker) and the reply to an HTTP `fileupload` (sent once the file is written), and `ESPOTAUpdate`'s reply to a firmware upload do this.
 
 ```cpp
 RaftRetCode MySysMod::apiSlow(const String& reqStr, String& respStr, const APISourceInfo& sourceInfo)
@@ -580,11 +583,86 @@ void MySysMod::loop()
 }
 ```
 
-- **Which transports can defer:** HTTP (the web server), the serial console, the remote logger, command files, and BLE and WebSocket via RICREST (a numbered message - message number 0 can't). Always check `sourceInfo.canDefer`, and handle `deferResponse()` failing (it does if 16 replies are already pending): then the handler must reply before returning.
-- **Timeout:** `deferResponse()`'s `timeoutMs` (default 1 s, at most 60 s) is how long to wait for `completeDeferred()`. After that the reply is `{"req":...,"rslt":"fail","error":"timeout"}` (and the optional timeout function is called); a later `completeDeferred()` is ignored. The web server keeps the connection open meanwhile - a connection waiting for a deferred reply isn't idle.
+- **Which transports can defer:** HTTP (the web server - GET requests, and POST and other requests once the whole request body has been received), commands typed on the serial console, the remote logger, command files, and RICREST over any channel - serial, BLE, WebSocket - for a numbered message (message number 0 can't). Always check `sourceInfo.canDefer`, and handle `deferResponse()` failing (it does if 16 replies are already pending, or the request was already deferred): then the handler must reply before returning.
+- **Timeout:** `deferResponse()`'s `timeoutMs` (default 1 s, at most 60 s) is how long to wait for `completeDeferred()`. After that the reply is `{"req":...,"rslt":"fail","error":"timeout"}` (and the optional timeout function is called); a later `completeDeferred()` is ignored. The web server keeps the connection open meanwhile - a connection waiting for a deferred reply isn't idle. The 1 s default is within raftjs's 2 s retry interval; over RICREST a resend of a request whose reply is still deferred is ignored.
+- **Giving up:** if the work can't be started after all (e.g. a queue is full), call `getRestAPIEndpointManager()->getDeferredResponses().cancel(deferToken)` and reply before returning.
 - **Main task only:** call `deferResponse()` and `completeDeferred()` on the main task (from the handler and from `loop()`). Work done in another task hands its result back to `loop()`, which completes the reply.
 - **Late or orphaned replies:** `completeDeferred()` returns false if the request is no longer pending (e.g. it timed out). If the client has gone (e.g. an HTTP client disconnected), the reply is discarded.
-- **A task for the work:** if the work is done in a task, give it a priority below the main task's (or pin it to the other core). At the same priority as the main task and not pinned, a CPU-bound task held the main task off for up to 300 ms at a time (ESP-IDF doesn't reliably time-slice equal-priority tasks when one is pinned and the other isn't). A task that reads or writes files needs its stack in internal RAM; one that doesn't can have it in PSRAM (`xTaskCreatePinnedToCoreWithCaps`, deleted with `vTaskDeleteWithCaps` from another task).
+- **A task for the work:** if the work is done in a task, give it a priority below the main task's (or pin it to the other core). At the same priority as the main task and not pinned, a CPU-bound task held the main task off for up to 300 ms at a time (ESP-IDF doesn't reliably time-slice equal-priority tasks when one is pinned and the other isn't). A task that reads or writes files needs its stack in internal RAM; one that doesn't can have it in PSRAM (`xTaskCreatePinnedToCoreWithCaps`, deleted with `vTaskDeleteWithCaps` from another task). For file system work use the shared file system worker rather than a task of your own.
+- **Stats:** `sysmoddebug/RestAPI` returns the deferred-response counters: `pend` (pending now), `maxPend`, `def` (deferred), `cmpl` (completed), `tout` (timed out), `full` (refused, 16 pending), `noDef` (refused, transport can't defer), `unk` (completed after timing out, or unknown token) and `canc` (cancelled).
+
+#### Example: work on the file system worker
+
+The work runs on the worker task; `loop()` (on the main task) sees it is done and completes the reply. This is how [FileManager](RaftFileManagerSysMod) does its file reads, lists, deletes and hashes.
+
+```cpp
+struct FileJob
+{
+    uint32_t deferToken = 0;
+    String respStr;
+    std::atomic<bool> done{false};
+};
+std::list<std::shared_ptr<FileJob>> _fileJobs;
+
+RaftRetCode MySysMod::apiCountLines(const String& reqStr, String& respStr, const APISourceInfo& sourceInfo)
+{
+    // The work (runs on the worker, or here) - it must not call code that expects the main task
+    auto work = [reqStr]() {
+        String resp;
+        uint32_t numLines = countLinesInFile("/local/log.txt");      // slow file system work
+        Raft::setJsonBoolResult(reqStr.c_str(), resp, true, ("\"lines\":" + String(numLines)).c_str());
+        return resp;
+    };
+    RestAPIEndpointManager* pEndpointManager = getRestAPIEndpointManager();
+    if (sourceInfo.canDefer && pEndpointManager &&
+            (pEndpointManager->deferResponse(reqStr.c_str(), sourceInfo, 10000) == RAFT_RESP_DEFERRED))
+    {
+        auto pJob = std::make_shared<FileJob>();
+        pJob->deferToken = sourceInfo.deferToken;
+        if (!fileSystemWorker.submit([pJob, work]() { pJob->respStr = work(); pJob->done = true; }))
+        {
+            // The worker can't take it - do it here
+            pJob->respStr = work();
+            pJob->done = true;
+        }
+        _fileJobs.push_back(pJob);
+        return RAFT_RESP_DEFERRED;
+    }
+    respStr = work();
+    return RAFT_OK;
+}
+
+void MySysMod::loop()
+{
+    for (auto it = _fileJobs.begin(); it != _fileJobs.end(); )
+    {
+        if (!(*it)->done)
+        {
+            ++it;
+            continue;
+        }
+        getRestAPIEndpointManager()->completeDeferred((*it)->deferToken, (*it)->respStr);
+        it = _fileJobs.erase(it);
+    }
+}
+```
+
+`fileSystemWorker` (`FileSystemWorker.h`) runs jobs one at a time on its own task; `submit()` returns false if its queue is full.
+
+#### Transports: accepting deferred responses
+
+A transport that can deliver a response after the handler has returned calls `handleApiRequestDeferrable()` instead of `handleApiRequest()`. It sets `canDefer` and a `deferToken` in the source info, and if the endpoint defers, returns `RAFT_RESP_DEFERRED` and later calls the delivery function (on the main task) with the response:
+
+```cpp
+String retStr;
+RaftRetCode retc = getRestAPIEndpointManager()->handleApiRequestDeferrable(reqStr.c_str(), retStr,
+            APISourceInfo(myChannelID),
+            [this](const String& deferredRespStr) { sendReply(deferredRespStr); });
+if (retc != RAFT_RESP_DEFERRED)
+    sendReply(retStr);
+```
+
+The serial console, command files and the remote logger work this way. [ProtocolExchange](ProtocolExchange#deferred-responses) and the web server use the deferred-response registry (`getDeferredResponses()`) directly, so they can match a response to its request by message number or connection.
 
 ---
 
@@ -807,6 +885,10 @@ The same command strings are sent via the BLE RICSerial protocol.
 | `addEndpoint(...)` | Register a new API endpoint |
 | `getEndpoint(name)` | Get endpoint definition by name |
 | `handleApiRequest(req, resp, sourceInfo)` | Handle an API request |
+| `handleApiRequestDeferrable(req, resp, sourceInfo, deliveryFn)` | Handle an API request from a transport that can take a deferred response |
+| `deferResponse(req, sourceInfo, timeoutMs, timeoutFn)` | Defer the response to a request (main task only) |
+| `completeDeferred(deferToken, respStr)` | Send a deferred response (main task only); false if no longer pending |
+| `getDeferredResponses()` | The deferred-response registry (`cancel()`, `isPending()`, stats) |
 | `getNthArgStr(reqStr, n)` | Get nth path segment |
 | `getParamsAndNameValues(reqStr, params, nvPairs)` | Parse path and query params |
 | `getJSONFromRESTRequest(reqStr, elements)` | Get JSON representation of request |
@@ -847,6 +929,7 @@ The same command strings are sent via the BLE RICSerial protocol.
 | `RAFT_INVALID_DATA` | | Invalid parameters |
 | `RAFT_NOT_IMPLEMENTED` | | Not implemented |
 | `RAFT_OTHER_FAILURE` | | General failure |
+| `RAFT_RESP_DEFERRED` | | Response deferred, sent later with `completeDeferred()` |
 
 ---
 
@@ -862,7 +945,7 @@ The same command strings are sent via the BLE RICSerial protocol.
 
 5. **Log important operations** - Use `LOG_I()` for debugging (can be disabled in production)
 
-6. **Keep handlers efficient** - API handlers should complete quickly; use the loop() for long operations
+6. **Keep handlers efficient** - API handlers should complete quickly; do long operations from `loop()`, a task or the file system worker and [defer the response](#deferred-responses-long-running-requests)
 
 7. **Document your endpoints** - Provide clear descriptions in the `addEndpoint()` calls
 

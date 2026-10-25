@@ -8,8 +8,9 @@
 
 - **HTTP server** on a configurable port with a configurable REST API path prefix.
 - **REST API bridge** — every endpoint registered via `RestAPIEndpointManager::addEndpoint()` is reachable as `GET/POST/PUT/DELETE <prefix>/<endpoint>...`.
-- **Deferred responses** — a GET endpoint may [defer its reply](RaftRestAPIEndpoints#deferred-responses-long-running-requests); the response (and its headers, which include the length) is sent when the endpoint completes it, and the connection isn't timed out as idle meanwhile (the deferral's own timeout, at most 60 s, and the 5-minute connection limit still apply). A file upload's chunks are written to the file system in the web server's loop, which holds it up (13-42 ms per chunk measured on an ESP32-S3).
-- **Static file serving** from any mounted file system (LittleFS / SPIFFS / SD).
+- **Deferred responses** — an endpoint may [defer its reply](RaftRestAPIEndpoints#deferred-responses-long-running-requests). A GET endpoint is called from the responder's loop; a POST (or other method) endpoint once the whole request body has been received. The response (and its headers, which include the length) is sent when the endpoint completes it, and the connection isn't timed out as idle meanwhile (the deferral's own timeout, at most 60 s, and the 5-minute connection limit still apply). If the client disconnects first, the response is discarded.
+- **File uploads off the main loop** — a `fileupload` POST's chunks are written on the [file system worker](FileSystem), not in the web server's loop. The web server stops reading the request body while 16 KB waits to be written (TCP flow control then slows the client), and the reply is deferred until the file is written (see [ProtocolExchange](ProtocolExchange#hooks)).
+- **Static file serving** from any mounted file system (LittleFS / SPIFFS / SD). Each chunk of a file is read on the file system worker, the next one read ahead while the current one is sent (or read in place if the worker can't take the job).
 - **WebSocket channels** — each entry in the `websockets` array becomes one or more comms channels using a chosen protocol codec.
 - **`webcerts` REST endpoint** for uploading TLS certificates.
 
@@ -50,14 +51,14 @@ Place a `WebServer` block in the SysType `SysMods` array. Typical values:
 |---|---|---|
 | `enable` | `false` | Master switch |
 | `webServerPort` | `80` | TCP listen port |
-| `apiPrefix` | `"api/"` | Path prefix for REST endpoints — `api/subscription` etc. |
+| `apiPrefix` | `"/api"` | Path prefix for REST endpoints — `/api/subscription` etc. |
 | `fileServer` | `true` | Enable static file handler |
 | `numConnSlots` | `12` | Max concurrent HTTP connections |
 | `stdRespHeaders` | `[]` | Header lines added to every response |
 | `staticFilePaths` | `"/=/<defaultFS>,/files/local=/local,/files/sd=/sd"` | Comma-separated `urlPath=fsPath` pairs |
 | `websockets` | `[]` | Array of websocket configs (see below) |
-| `taskCore`, `taskPriority`, `taskStack` | platform defaults | Web server task |
-| `sendMax` | `20000` | Max outbound data queued per connection (bytes) - see [Memory use](#memory-use) |
+| `taskCore`, `taskPriority`, `taskStack` | `0`, `9`, `5000` | Web server task |
+| `sendMax` | `20000` | Max unsent outbound data held per connection (bytes); a send that would exceed it fails the connection - see [Memory use](#memory-use) and [WebSocket behaviour](#websocket-behaviour) |
 | `clearPendingMs` | `0` | If > 0, drop pending tx after this many ms |
 
 ### Memory use
@@ -96,11 +97,21 @@ On boards with PSRAM, enable it in the SysType's `sdkconfig.defaults` (`CONFIG_S
 |---|---|---|
 | `pfix` | `"ws"` | URL path prefix and channel interface name |
 | `pcol` | `"RICSerial"` | Protocol codec to attach (`RICSerial`, `RICFrame`, `RICJSON`) |
-| `maxConn` | impl-defined | Max simultaneous websocket connections |
-| `pingMs` | impl-defined | Ping interval |
-| `txQueueMax` | impl-defined | Outbound queue depth |
+| `maxConn` | `5` | Max simultaneous websocket connections |
+| `pktMaxBytes` | `100000` | Longest message received (longer ones are dropped) |
+| `inboundBlockLen` | 24000 with PSRAM (capped at `pktMaxBytes`), otherwise the channel default (1200) | The comms channel's `inboundBlockLen`. RICREST file uploads use blocks of up to 2/3 of it, so up to 16000 bytes with PSRAM, 800 without |
+| `pingMs` | `30000` | Ping interval (0 for none) |
+| `closeIfNoPong` | `false` | Close the connection if no pong arrives within 2 × `pingMs` + 2 s |
+| `content` | `"binary"` | `binary` or text messages |
+| `txQueueMax` | `20` | Outbound queue depth - only used if `WEBSOCKET_SEND_USE_TX_QUEUE` is defined (it isn't by default) |
 
 Each connection slot is registered with `CommsChannelManager` as a channel named `<pfix>_<idx>`, so connection 0 to `pfix:"ws"` becomes channel `ws_0`. See [Comms Channels](CommsChannels).
+
+### WebSocket behaviour
+
+- **Receiving:** fragmented messages (a first frame and continuation frames) are put back together, each fragment unmasked with its own mask key, and a ping or pong between fragments doesn't disturb them. A message longer than `pktMaxBytes` is dropped (only its own frames are skipped), and so is one whose receive buffer can't be grown with an 8 KB margin left (`SpiramAwareAllocator::max_allocatable()`). A frame whose header gives a length over `pktMaxBytes` closes the link with status 1009 (message too big). Receive buffers use PSRAM where available and grow geometrically.
+- **Sending:** each frame is written once - the header, then the data, appended to reserved space - with no zero-filled buffer. Sends happen on the main task (the channel callbacks must only be called from it). By default (`WEBSOCKET_SEND_USE_TX_QUEUE` not defined) a frame is sent at once; data the socket can't take now is held in the connection's send buffer (up to `sendMax`) and sent as the socket drains.
+- **Back-pressure:** before a publish is sent on a WebSocket channel the web server checks the connection can send now (`canSendBufferOnChannel()`: no unsent data held, and the socket writable), so high-rate publishers drop messages rather than overflow the send buffer and close the connection. Other messages only check that the channel is connected. See RaftCore `devdocs/websocket-backpressure-analysis.md`.
 
 ## REST endpoints exposed
 

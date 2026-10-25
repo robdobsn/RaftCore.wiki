@@ -30,7 +30,7 @@ Raft currently targets the ESP32 family (ESP32, ESP32-S3, ESP32-C3, ESP32-C6) on
 - [Top-Level SysType Configuration](TopLevelSysTypeConfig) — keys at the root of the SysType JSON
 - [Raft Build Process](RaftBuildProcess) — what happens between `raft build` and a flashed binary
 - [WebUI Build Pipeline](WebUIBuildPipeline) — parcel/npm flow that bundles the Web UI into the FS image
-- [File System](FileSystem) — LittleFS / SPIFFS / SD, including data files in the build, runtime API
+- [File System](FileSystem) — LittleFS / SPIFFS / SD, including data files in the build, runtime API, and [keeping file system work off the main loop](FileSystem#keeping-file-system-work-off-the-main-loop) (the file system worker, flash write stalls, write pacing)
 - [Partitions and Flash Layout](PartitionsAndFlashLayout) — partition tables, OTA slot sizing, NVS
 - [Local Raft Development Libraries](LocalRaftLibraries) — overriding fetched components with local checkouts
 - [Library Developer Guide](RaftLibraryDeveloperGuide) — unit tests, examples, `raftdevlibs/`, `linux_unit_tests/` and `devdocs/` conventions for working *on* a Raft library
@@ -39,7 +39,7 @@ Raft currently targets the ESP32 family (ESP32, ESP32-S3, ESP32-C3, ESP32-C6) on
 
 - [Architecture at a Glance](RaftArchitecture) — one-page system overview with diagram
 - [SysMods](SysMods) — anatomy of a Raft module
-- [SysManager](RaftSysManager) — the supervisor that owns SysMods
+- [SysManager](RaftSysManager) — the supervisor that owns SysMods; [keeping the main loop short](RaftSysManager#keeping-the-main-loop-short) and slow SysMod reporting
 - [Configuration](Configuration) — configuration layering and access
 - [JSON / RaftJson](JSON) — the JSON parser used everywhere
 - [Advanced RaftJson](RaftJsonAdvanced) — chaining, prefix views, NVS, change callbacks
@@ -79,9 +79,10 @@ Devices and buses:
 - [ProtocolExchange](ProtocolExchange) — the dispatch hub for non-HTTP requests
 - [RICREST Protocol](RICRESTProtocol) — wire formats used over BLE, serial and sockets
 - [Real-Time Streams](RealTimeStreams) — open-ended RICREST streams for low-latency bidirectional data
-- [File Download Protocol (OKTO)](FileDownloadProtocol)
+- [File Download Protocol (OKTO)](FileDownloadProtocol) — downloads, and uploads (`ufStart`)
+- [File transfers over RICREST](RICRESTProtocol#file-transfers) — upload and download message flow as clients see it
 - [OTA Update Flow](OTAUpdateFlow) — end-to-end view of HTTP-direct + file-stream firmware updates
-- File upload — see [FileManager SysMod](RaftFileManagerSysMod) (`fileupload`)
+- File upload over HTTP — see [FileManager SysMod](RaftFileManagerSysMod) (`fileupload`)
 - OTA update — see [ESPOTAUpdate SysMod](RaftESPOTAUpdateSysMod)
 
 ## 6. Devices and Buses
@@ -101,6 +102,7 @@ Devices and buses:
   - [Overview](RaftMotorControlOverview)
   - [Configuration](RaftMotorControlConfiguration)
   - [Commands](RaftMotorControlCommands)
+- [Camera (RaftCamera)](RaftCamera) — JPEG captures to flash or SD, interval captures, published frames
 
 ## 7. ROS 2 (RaftROS)
 
@@ -124,7 +126,7 @@ Devices and buses:
 ## 10. Operations and Tooling
 
 - [Remote Logging](RaftRemoteLogging) — `raft debug` and the `RaftRemote` log destination
-- [Raft CLI](RaftCLI) — flash, monitor, OTA, debug
+- [Raft CLI](RaftCLI) — flash, monitor, OTA, debug, and files and device type records on a running device over HTTP, WebSocket, serial or BLE
 
 ---
 
@@ -139,5 +141,7 @@ The Raft framework is split across several repositories:
 | [RaftI2C](https://github.com/robdobsn/RaftI2C) | I2C bus driver, device scanning, identification, polling |
 | [RaftWebServer](https://github.com/robdobsn/RaftWebServer) | HTTP / WebSocket / SSE web server with REST, static-file and upload handlers |
 | [RaftROS](https://github.com/robdobsn/RaftROS) | ROS 2 node SysMod (Zenoh, RTPS), device auto-publishing, services, parameters |
+| [RaftCamera](https://github.com/robdobsn/RaftCamera) | Camera SysMod (esp32-camera): still captures, interval captures, published frames |
+| [RaftCLI](https://github.com/robdobsn/RaftCLI) | The `raft` command-line tool: scaffold, build, flash, monitor, OTA, and device files and type records |
 
 Each repo also has a `devdocs/` folder with internal design notes that may be promoted into this wiki over time.

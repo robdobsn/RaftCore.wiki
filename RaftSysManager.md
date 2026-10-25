@@ -20,12 +20,31 @@ The API provided by this module includes:
 - `/v`: Retrieves system version information.
 - `/caps`: Lists device capabilities (the names of all registered REST API endpoints) so clients can feature-detect firmware support rather than probing. `caps/<name>` returns the method and description for one endpoint. See [Raft Core API](RaftCoreAPI).
 - `/sysmodinfo`: Retrieves information about a SysMod
+- `/sysmoddebug`: Retrieves debug information from a SysMod. `sysmoddebug/SysMan` gives the main loop timing stats and the [slow SysMod](#slow-sysmod-reporting) totals; `sysmoddebug/RestAPI` gives the [deferred response](RaftRestAPIEndpoints#deferred-responses-long-running-requests) counters.
 - `/friendlyname`: Gets or sets the system's friendly name.
 - `/serialno`: Gets or sets the system's serial number.
 - `/hwrevno`: Retrieves hardware revision information.
 - `/datetime`: Gets or sets the system UTC time. Accepts `UTC` (ISO 8601) or `epoch` (Unix seconds) parameters. The RaftJS library sends this automatically on connect, so devices have correct time even without NTP.
 
 For full a list of Raft APIs with parameters and examples, see [Raft API List](RaftFullAPIList)
+
+## Keeping the main loop short
+
+`SysManager::loop()` runs on the main task and calls every SysMod's `loop()` in turn, so one slow `loop()` (or REST API handler, which also runs on the main task) holds up everything else - device polling, publishing, the comms links. Aim to keep each pass of the main loop short (around 10 ms), and put slow work elsewhere:
+
+- do it a step at a time from `loop()`, or in a task of your own;
+- do file system work on the shared [file system worker](FileSystem) - file uploads and downloads, `FileManager`'s file operations and the web server's static files already use it;
+- for a REST request that can't be answered at once, [defer the response](RaftRestAPIEndpoints#deferred-responses-long-running-requests).
+
+## Slow SysMod reporting
+
+When `reportSlowSysMod` is on (the default, needs `supervisorEnable`), SysManager times each SysMod's `loop()` and reports one that takes longer than `slowSysModMs` (default 50 ms):
+
+- The first slow loop of a SysMod is logged at once, as a warning: `loop sysMod <name> SLOW took <N>ms`, with ` (slow file system write)` added if a file system write took over 10 ms during that loop (a flash erase or write stalls all code running from flash, so a SysMod can be slow because of a write somewhere else).
+- Further slow loops of that SysMod are counted and summarised after 10 seconds: `loop sysMod <name> SLOW <count> more times in <s>s max <N>ms`, with the number of slow file system writes in that time.
+- Totals since startup are returned by `sysmoddebug/SysMan`, after the loop timing stats, as `"slow":{"n":...,"maxMs":...,"maxMod":"...","fsSlowWrites":...,"fsSlowWriteMs":...}` - the number of slow loops, the longest and the SysMod it was in, and the number and total duration of slow file system writes.
+
+See [SysManager Settings](RaftSysManagerSettings) for the settings.
 
 ## Constructor
 The constructor initializes the `SysManager` with essential parameters such as module names, system configuration, and serial information.
