@@ -44,9 +44,13 @@ Each source is named, and the name is used in `include`:
 
 The records compiled into the firmware:
 
-- **`include`**: `"*"` (everything from every source), `"<source>:*"`, `"<source>:<key>"`, or a bare `"<key>"` (only when one source has it). The default is everything.
+- **`include`**: `"*"` (everything from every source), `"<source>:*"`, `"<source>:<key>"`, a bare `"<key>"` (only when one source has it), or `"<source>:@<set>"` - a named set of RaftCore's records (below). The default is everything.
 - **`exclude`**: the same forms, removed from what `include` selected.
 - **`policy`**: `"enabled"`, `"disabled"` or `"disabledClaim"` for a selected record (as [`typePolicy`](DeviceManagerSettings#typepolicy)).
+
+### Named sets
+
+RaftCore's [`devtypes/sets/`](https://github.com/robdobsn/RaftCore/tree/main/devtypes/sets) holds named selections of its records: `common` (about 10 popular sensors) and `extended` (about 25). Select one with the bundled source's name, e.g. `"include": ["raftcore:@common"]`, in `builtin` or `typeFile`, and in `exclude` too. Records a set selects are treated like `"raftcore:*"`: a local copy still replaces one. Sets are only for RaftCore's records (the bundled source); a set naming a record RaftCore doesn't have stops the build. Apps made by `raft new` use them for the "I2C and sensors" question (RaftCore 1.64.0 and later).
 
 ### Choosing between sources
 

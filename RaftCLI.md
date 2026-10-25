@@ -38,7 +38,8 @@ python3 -m pip install esptool
 
 | Command | Alias | Description |
 |-|-|-|
-| `raft new <folder>` | `raft n` | Scaffold a new Raft app |
+| `raft new <folder>` | `raft n` | Scaffold a new Raft app - see [Creating an app](#creating-an-app) |
+| `raft detect` | | The chip, flash size and PSRAM of a connected board (esptool) |
 | `raft build` | `raft b` | Build the firmware |
 | `raft run` | `raft r` | Build, flash and monitor |
 | `raft flash` | `raft f` | Flash without rebuilding (or from a browser: the [Raft Flasher](https://robdobsn.github.io/RaftCore/flash/), below) |
@@ -51,9 +52,38 @@ python3 -m pip install esptool
 | `raft esptool <args>` | `raft e` | Run esptool directly |
 | `raft devtypes` | `raft dt` | Manage device type records: the selection, checks, and device type files on a running device - see [Selecting Device Types](DeviceTypeSources#raft-cli) |
 | `raft libs <command>` | `raft l` | Local development libraries in `raftdevlibs/`: `status` (default), `fetch`, `pull`, `link`, `unlink`, `remove` |
-| `raft update-project` | | Bring the `CMakeLists.txt` of an app made by an older `raft new` up to date |
+| `raft update-project` | | Bring the `CMakeLists.txt` of an app made by an older `raft new` up to date; with `--set <key=value>`, change one of `raft new`'s answers and update the files made from it |
 
 Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysType>` to select a specific SysType.
+
+## Creating an app
+
+`raft new` asks for the project name, then the **hardware**, in one of four ways:
+- detected from a connected board (esptool reports the chip, flash size and PSRAM in the chip);
+- a dev board from a list, which also gives the I2C connector's pins;
+- an Espressif module by its ordering code (e.g. ESP32-S3-WROOM-1-**N8R2**: 8 MB flash, 2 MB PSRAM);
+- the chip, with safe defaults if you don't know the rest.
+
+Then:
+- **wireless connectivity:** WiFi and BLE, WiFi, BLE or none;
+- **OTA updates:** two app slots, or one larger one;
+- **I2C and sensors:** RaftCore's `common` or `extended` [named sets](DeviceTypeSources#named-sets), all, none built in, or no I2C;
+- **decoding** of sensors added later from a [device type file](DeviceManagerSettings#device-type-file);
+- **a user SysMod.**
+
+A summary shows the partition table and an estimate of the app's size before anything is written.
+
+The answers are saved in the app as `.raftnew.json`:
+- `raft new --answers <file>` makes the same app;
+- `raft update-project --set flash_size=8` (for example) changes an answer and updates the files that haven't been edited.
+
+The questions, their `--set` keys and the size of each choice are in RaftCLI's README.
+
+**Without WiFi** (connectivity `ble` or `none`), `add_compile_definitions(RAFT_NO_NETWORKING)` in the app's `features.cmake` leaves out:
+- the networking SysMods (NetMan, CommandSocket, MQTTMan) and the network loggers;
+- the WiFi driver, IP stack and mDNS.
+
+That saves about 700 KB on an ESP32-S3 (RaftCore 1.64.0 and RaftSysMods 1.28.0 and later).
 
 ## Devices
 
