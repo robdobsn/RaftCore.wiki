@@ -146,3 +146,7 @@ The Raft framework is split across several repositories:
 | [RaftCLI](https://github.com/robdobsn/RaftCLI) | The `raft` command-line tool: scaffold, build, flash, monitor, OTA, and device files and type records |
 
 Each repo also has a `devdocs/` folder with internal design notes that may be promoted into this wiki over time.
+
+## Licences
+
+The Raft libraries are MIT licensed. RaftCore also contains some third-party code and device type records with settings from third-party drivers: its [THIRD_PARTY_NOTICES.md](https://github.com/robdobsn/RaftCore/blob/main/THIRD_PARTY_NOTICES.md) lists them with their licences, and the notices a product built with Raft should include in its documentation (with those of ESP-IDF and the other libraries it uses).
