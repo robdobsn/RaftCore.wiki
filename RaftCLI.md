@@ -59,7 +59,7 @@ Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysT
 ## Creating an app
 
 `raft new` asks for the project name, then the **hardware**, in one of four ways:
-- detected from a connected board (esptool reports the chip, flash size and PSRAM in the chip) - the board on `-p/--port`, or the most likely serial port;
+- detected from a connected board (esptool reports the chip, flash size and PSRAM in the chip) - the board on `-p/--port`, or the most likely serial port (under WSL through Windows `raft.exe`, or with `-n` a port attached to WSL);
 - a dev board from a list, which also gives the I2C connector's pins;
 - an Espressif module by its ordering code (e.g. ESP32-S3-WROOM-1-**N8R2**: 8 MB flash, 2 MB PSRAM);
 - the chip, with safe defaults if you don't know the rest.
