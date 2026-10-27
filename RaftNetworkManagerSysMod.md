@@ -26,7 +26,7 @@ Sets up the network based on the provided configuration, including enabling WiFi
 
 - **Steps**:
   - Retrieves the network settings from the system configuration.
-  - Applies a static IP set for this device with [`wifiip`](#wifiip-static-ip-for-this-device) (kept in NVS), which overrides the SysType's `wifiStatic...` settings.
+  - Applies a static IP set for this device with [`wifiip`](#wifiip-static-ip-for-this-device) (kept in NVS), which overrides the SysType's `wifiStatic...` settings. The setting is read again each time NetMan starts WiFi later (e.g. `wifistart`, or `w` while WiFi is stopped).
   - Sets the hostname based on the system's friendly name (if available).
   - Configures the network (WiFi STA/AP modes and Ethernet). WiFi is started here unless `startMode` is `onDemand`.
   - Logs the network configuration.
@@ -75,7 +75,7 @@ The API for NetworkManager is included in the [Raft API List](RaftFullAPIList)
 | `/wifidiag`  | GET    | WiFi link diagnostics. With parameters, sets link options (power save, TX power, protocol, bandwidth, gateway ping and recovery, AP lock). (RaftCore versions after 1.58.1) |
 | `/wifistart` | GET    | Start WiFi (e.g. when `startMode` is `onDemand`), `/wifistart?fullScan=1` scans all channels for the strongest access point. (RaftSysMods versions after 1.29.0) |
 | `/wifistop`  | GET    | Stop WiFi. (RaftSysMods versions after 1.29.0) |
-| `/wifiip`    | GET    | Static IP for this device, e.g. `/wifiip/192.168.1.30/192.168.1.1`, `/wifiip/clear`, `/wifiip` to show it. (RaftSysMods versions after 1.29.0) |
+| `/wifiip`    | GET    | Static IP for this device, used from the next WiFi start (`wifistop` then `wifistart`, or a restart), e.g. `/wifiip/192.168.1.30/192.168.1.1`, `/wifiip/clear`, `/wifiip` to show it. (RaftSysMods versions after 1.29.0) |
 
 ## API Details
 
@@ -241,11 +241,11 @@ A client can support both current and older firmware using the presence of the `
 
 ### `/wifiip` (Static IP for this device)
 
-- **Description**: Sets a static IP for the WiFi station of this device. It is kept in NVS (namespace `netman`) and overrides the SysType's `wifiStaticIP`, `wifiStaticGateway`, `wifiStaticNetmask` and `wifiStaticDNS` settings (see [Static IP](RaftNetworkManagerSettings#static-ip)). The setting is read when NetMan is set up, so it is used from the next restart (or wake from deep sleep). The address must be outside the router's DHCP pool (or reserved for the device). (RaftSysMods versions after 1.29.0)
+- **Description**: Sets a static IP for the WiFi station of this device. It is kept in NVS (namespace `netman`) and overrides the SysType's `wifiStaticIP`, `wifiStaticGateway`, `wifiStaticNetmask` and `wifiStaticDNS` settings (see [Static IP](RaftNetworkManagerSettings#static-ip)). The setting is applied each time WiFi starts, so it is used from the next WiFi start (`wifistop` then `wifistart`, or a restart or wake from deep sleep). The address must be outside the router's DHCP pool (or reserved for the device). (RaftSysMods versions after 1.29.0)
 - **Method**: GET
 - **Examples**:
   - `/wifiip/192.168.1.30/192.168.1.1[/netmask[/dns]]` sets the address and gateway. The netmask defaults to `255.255.255.0` and the DNS server to the gateway.
-  - `/wifiip/clear` clears it, so the SysType setting (normally DHCP) is used.
+  - `/wifiip/clear` clears it, so the SysType setting (normally DHCP) is used from the next WiFi start. If no static IP is then set, DHCP is started again.
   - `/wifiip` shows the setting.
 - **Response**: JSON with the setting, e.g. `{"req":"wifiip/192.168.1.30/192.168.1.1","wifiip":{"wifiStaticIP":"192.168.1.30","wifiStaticGateway":"192.168.1.1"},"rslt":"ok"}`. An address which isn't valid gives `"rslt":"fail"` with `"error":"invalidAddress"`.
 

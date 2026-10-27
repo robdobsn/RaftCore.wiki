@@ -49,8 +49,9 @@ Subscriptions are created and updated through the `/subscription` REST API endpo
   - `pubRecs`: The publication records to subscribe to, including the topic, rate, and optional trigger and minimum time between messages. A single record can be given instead as `topic`, `rateHz` and `minMs` parameters (e.g. `subscription?action=update&topic=Camera&rateHz=2`).
 
 Subscriptions are specific to the communication channel on which the request is made, and last while the client is connected:
-- A subscription is removed when a publish finds no connection on its channel: a WebSocket connection slot with no client, or BLE with no central connected. A WebSocket channel belongs to a connection slot, so otherwise the next client in the slot would get the publishes without subscribing. Clients subscribe when they connect (raftjs does).
-- An MQTT channel reports no connection while the broker isn't connected (and an inbound-topic channel always does), so its subscriptions - including those created from the [MQTTManager](RaftMQTTManagerSysMod) `pubSources` config - are removed by a publish made while MQTT is disconnected.
+- A client's subscription is removed when a publish finds no connection on its channel: a WebSocket connection slot with no client, or BLE with no central connected. A WebSocket channel belongs to a connection slot, so otherwise the next client in the slot would get the publishes without subscribing. Clients subscribe when they connect (raftjs does).
+- An MQTT channel reports no connection while the broker isn't connected (and an inbound-topic channel always does), so a client's subscription on it is removed by a publish made while MQTT is disconnected.
+- Subscriptions created by a SysMod or config with `createSubscription` (e.g. the [MQTTManager](RaftMQTTManagerSysMod) `pubSources` config) are kept while their channel has no connection; they are retried at their normal interval and publish once it connects. (RaftSysMods versions after 1.29.0; earlier they were removed like a client's.)
 - Channels that don't report connections (serial) keep their subscriptions.
 - (In RaftSysMods 1.27 and earlier, a subscription was kept when its connection had gone, and a `rateHz` of 0 kept it with a rate of 0, which published as fast as `minMs` allowed.)
 
@@ -80,7 +81,7 @@ Example Subscription Request:
 
 ### Connection State Management
 
-When there is no connection on a subscription's channel, the subscription is removed (see [Subscription Mechanism](#subscription-mechanism)). Other publish failures (e.g. a message that couldn't be sent) back off progressively, to reduce overhead:
+When there is no connection on a subscription's channel, a client's subscription is removed and one created with `createSubscription` is kept (see [Subscription Mechanism](#subscription-mechanism)). Other publish failures (e.g. a message that couldn't be sent) back off progressively, to reduce overhead:
 
 - **ACTIVE**: Publishing normally
 - **LOST**: Failing, retried at the normal interval

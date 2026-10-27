@@ -78,14 +78,14 @@ Anything under `systypes/Common/FSImage/` (or whatever path you set) is copied v
 systypes/Common/FSImage/
 ├── config/
 │   └── default-pipeline.json     ← read by a SysMod at boot
-├── certs/
-│   └── ca.pem                    ← MQTT TLS root cert
+├── data/
+│   └── calibration.json          ← application data file
 └── tunes/
     ├── startup.wav
     └── alarm.wav
 ```
 
-After flashing, those appear at `/local/config/default-pipeline.json`, `/local/certs/ca.pem`, etc.
+After flashing, those appear at `/local/config/default-pipeline.json`, `/local/data/calibration.json`, etc.
 
 ### Skipping the FS image
 

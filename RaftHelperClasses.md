@@ -43,7 +43,7 @@ For high-level subsystems (file system, network, comms, devices) see the dedicat
 |---|---|
 | `ArPreferences` | Arduino-`Preferences`-compatible key/value store over NVS. |
 | `DNSResolver` | Asynchronous DNS lookup with caching. No lookup is made until the device has an IP address; the first is made at once and a failed one is retried after 5 s. |
-| `getSystemUniqueString()` | Stable unique string derived from the chip's MAC — used as default MQTT client ID, advertising name suffix, etc. |
+| `getSystemUniqueString()` | Stable unique string derived from the chip's MAC — appended to the MQTT client ID, used as an advertising name suffix, etc. |
 
 ## Logging
 

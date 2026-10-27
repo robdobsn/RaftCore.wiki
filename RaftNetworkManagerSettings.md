@@ -2,14 +2,14 @@
 
 | Setting  | Description  | Type  | Default  | Example  |
 |-|-|-|-|-|
-| `enableEthernet`  | Enables or disables Ethernet functionality.  | boolean  | `false`  | `true`  |
-| `enableWifiSTAMode`  | Enables or disables WiFi in STA (Station) mode.  | boolean  | `false`  | `true`  |
-| `enableWifiAPMode`  | Enables or disables WiFi in AP (Access Point) mode.  | boolean  | `false`  | `true`  |
-| `defaultHostname`  | The default hostname for the system.  | string  | `""`  | `"myDevice"`  |
-| `wifiSTAScanThreshold`  | The WiFi STA scan threshold based on authentication mode.  | wifi_auth_mode_t  | `WIFI_AUTH_WPA2_PSK`  | `WIFI_AUTH_OPEN`  |
+| `ethEn`  | Enables Ethernet. `EthEnabled` is also accepted.  | boolean  | `false`  | `true`  |
+| `wifiSTAEn`  | Enables WiFi in STA (Station) mode. `WiFiEnabled` is also accepted.  | boolean  | `false`  | `true`  |
+| `wifiAPEn`  | Enables WiFi in AP (Access Point) mode.  | boolean  | `false`  | `true`  |
+| `defaultHostname`  | Read into the settings but not currently used: the hostname is set from the friendly name.  | string  | `""`  | `"myDevice"`  |
+| `wifiSTAScanThreshold`  | The WiFi STA scan threshold based on authentication mode - see [WiFi Authentication Modes](#wifi-authentication-modes-wifistascanthreshold-wifiapauthmode).  | string  | `"WPA2_PSK"`  | `"OPEN"`  |
 | `wifiSTAConnectBySignal`  | WiFi STA access point selection. When `true` all channels are scanned and the strongest access point with the configured SSID is joined. When `false` ESP-IDF's fast scan is used, which joins the first matching access point found (possibly a weak one on a network with multiple access points) but connects a little faster. (RaftCore versions after 1.54.1)  | boolean  | `true`  | `false`  |
 | `startMode`  | When WiFi is started. `auto`: at setup. `onDemand`: not at setup - started and stopped with the NetMan `wifiStart` / `wifiStop` commands or the `wifistart` / `wifistop` API. See [WiFi started on demand](#wifi-started-on-demand-startmode) below. (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0)  | string  | `"auto"`  | `"onDemand"`  |
-| `wifiSSID`, `wifiPW`  | WiFi STA credentials applied by NetMan each time WiFi starts, but only if they differ from the credentials already stored by the WiFi driver (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0 - earlier versions reconfigured them, with a disconnect and reconnect, at every setup). `WiFiSSID` / `WiFiPass` are also accepted. `wifiAPSSID` / `wifiAPPW` do the same for the AP.  | string  | `""`  | `"myssid"`  |
+| `wifiSSID`, `wifiPW`  | WiFi STA credentials applied by NetMan each time WiFi starts, but only if they differ from the credentials already stored by the WiFi driver (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0 - earlier versions reconfigured them, with a disconnect and reconnect, at every setup). `WiFiSSID` / `WiFiPass` are also accepted. `wifiAPSSID` / `wifiAPPW` (or `WiFiAPSSID` / `WiFiAPPass`) do the same for the AP.  | string  | `""`  | `"myssid"`  |
 | `wifiSTAFastReconnect`  | Remember the access point connected to (BSSID and channel) and connect straight to it on the next WiFi start without scanning. See [Fast reconnect](#fast-reconnect-wifistafastreconnect) below. (RaftCore versions after 1.64.0)  | boolean  | `false`  | `true`  |
 | `wifiSTAFastReconnectMinRSSI`  | An access point weaker than this (dBm) isn't remembered, so a better one is looked for on the next start. 0 for no minimum.  | int  | `-80`  | `-75`  |
 | `wifiSTAFastReconnectMaxUses`  | Scan again after the remembered access point has been used this many times (e.g. to find a better access point on a mesh network). 0 for no limit.  | uint32_t  | `0`  | `20`  |
@@ -20,39 +20,50 @@
 | `wifiStaticDNS`  | DNS server for the static IP. Blank uses the gateway.  | string  | `""`  | `"8.8.8.8"`  |
 | `wifiTxPowerDbm`  | Maximum WiFi transmit power in dBm (2 to 20). 0 leaves the ESP-IDF default (20 dBm). Applied before the first connection. Some boards need this limited: see [WiFi transmit power](#wifi-transmit-power) below. (RaftCore versions after 1.58.1)  | int  | `0`  | `15`  |
 | `wifiDiag`  | WiFi link diagnostics, recovery and link options, as an object. See [WiFi diagnostics and recovery](#wifi-diagnostics-and-recovery-wifidiag) below. (RaftCore versions after 1.58.1)  | object  | see below  | `{"logS": 60}`  |
-| `wifiAPAuthMode`  | The WiFi AP authentication mode.  | wifi_auth_mode_t  | `WIFI_AUTH_WPA2_PSK`  | `WIFI_AUTH_WPA3_PSK`  |
+| `wifiAPAuthMode`  | The WiFi AP authentication mode - see [WiFi Authentication Modes](#wifi-authentication-modes-wifistascanthreshold-wifiapauthmode).  | string  | `"WPA2_PSK"`  | `"WPA3_PSK"`  |
 | `wifiAPMaxConn`  | The maximum number of connections allowed on the WiFi AP.  | uint32_t  | `4`  | `10`  |
 | `wifiAPChannel`  | The WiFi AP channel number.  | uint32_t  | `1`  | `6`  |
-| `ethLanChip`  | The type of Ethernet chip used.  | EthLanChip enum  | `ETH_CHIP_TYPE_NONE`  | `ETH_CHIP_TYPE_LAN87XX`  |
-| `powerPin`  | GPIO pin used to control power for the Ethernet chip (not specified or -1 if not used).  | int  | `-1`  | `5`  |
-| `smiMDCPin`  | GPIO pin used for SMI MDC (Management Data Clock) in Ethernet (not specified or -1 if not used).  | int  | `-1`  | `23`  |
-| `smiMDIOPin`  | GPIO pin used for SMI MDIO (Management Data Input/Output) in Ethernet (not specified or -1 if not used).  | int  | `-1`  | `18`  |
-| `phyAddr`  | The address of the Ethernet PHY.  | int  | `0`  | `1`  |
-| `phyRstPin`  | GPIO pin used to reset the Ethernet PHY (not specified or -1 if not used).  | int  | `-1`  | `16`  |
-| `ntpServer`  | The NTP server used for time synchronization.  | string  | `"pool.ntp.org"`  | `"time.google.com"`  |
-| `timezone`  | The timezone used for the system clock.  | string  | `"UTC"`  | `"PST"`  |
+| `ethLanChip`  | The type of Ethernet chip used - see [Ethernet LAN Chip Types](#ethernet-lan-chip-types-ethlanchip).  | string  | `""` (none)  | `"LAN87XX"`  |
+| `ethPowerPin`  | GPIO pin used to control power for the Ethernet chip (-1 if not used).  | int  | `-1`  | `5`  |
+| `ethMDCPin`  | GPIO pin used for SMI MDC (Management Data Clock) in Ethernet (-1 if not used).  | int  | `-1`  | `23`  |
+| `ethMDIOPin`  | GPIO pin used for SMI MDIO (Management Data Input/Output) in Ethernet (-1 if not used).  | int  | `-1`  | `18`  |
+| `ethPhyAddr`  | The address of the Ethernet PHY (-1 for the driver's auto-detection).  | int  | `-1`  | `1`  |
+| `ethPhyRstPin`  | GPIO pin used to reset the Ethernet PHY (-1 if not used).  | int  | `-1`  | `16`  |
+| `ethRmiiClockMode`  | RMII clock of the internal EMAC (ESP-IDF 5.3 or later): `INPUT` (or `EXT_IN`) for an external clock in on GPIO0; anything else is a clock out on `ethRmiiClockGpio`.  | string  | `"OUTPUT"`  | `"INPUT"`  |
+| `ethRmiiClockGpio`  | GPIO for the RMII clock.  | int  | `17`  | `16`  |
+| `spiHostDevice`  | SPI host for a W5500 (`2` is `SPI2_HOST`).  | int  | `2`  | `3`  |
+| `spiMOSIPin`, `spiMISOPin`, `spiSCLKPin`, `spiCSPin`  | SPI pins for a W5500.  | int  | `-1`  | `11`  |
+| `spiIntPin`  | W5500 interrupt pin. -1 if not wired: the driver then polls the W5500 every 10 ms.  | int  | `-1`  | `4`  |
+| `spiClockSpeedMHz`  | SPI clock for a W5500 in MHz.  | int  | `20`  | `40`  |
+| `NTPServer`  | The NTP server used for time synchronization.  | string  | `"pool.ntp.org"`  | `"time.google.com"`  |
+| `timezone`  | The timezone used for the system clock (set as `TZ`, so a POSIX TZ string).  | string  | `"UTC"`  | `"GMT0BST,M3.5.0/1,M10.5.0"`  |
 | `enableMDNS`  | Enables or disables mDNS (Multicast DNS) functionality.  | boolean  | `true`  | `false`  |
 
 ### WiFi Authentication Modes (`wifiSTAScanThreshold`, `wifiAPAuthMode`)
 
+Values are not case sensitive. Any other value is `WPA2_PSK`.
+
 | Auth Mode  | Description  |
 |-|-|
-| `WIFI_AUTH_OPEN`  | No authentication (open network).  |
-| `WIFI_AUTH_WEP`  | Wired Equivalent Privacy (WEP) encryption.  |
-| `WIFI_AUTH_WPA_PSK`  | WPA Pre-Shared Key (WPA-Personal).  |
-| `WIFI_AUTH_WPA2_PSK`  | WPA2 Pre-Shared Key (WPA2-Personal).  |
-| `WIFI_AUTH_WPA_WPA2_PSK`  | WPA/WPA2 mixed mode.  |
-| `WIFI_AUTH_WPA3_PSK`  | WPA3 Pre-Shared Key (WPA3-Personal).  |
-| `WIFI_AUTH_WPA2_WPA3_PSK`  | WPA2/WPA3 mixed mode.  |
-| `WIFI_AUTH_WAPI_PSK`  | WAPI (WLAN Authentication and Privacy Infrastructure).  |
-| `WIFI_AUTH_WPA2_ENTERPRISE`  | WPA2 Enterprise (using EAP).  |
+| `OPEN`  | No authentication (open network).  |
+| `WEP`  | Wired Equivalent Privacy (WEP) encryption.  |
+| `WPA_PSK`  | WPA Pre-Shared Key (WPA-Personal).  |
+| `WPA2_PSK`  | WPA2 Pre-Shared Key (WPA2-Personal).  |
+| `WPA_WPA2_PSK`  | WPA/WPA2 mixed mode.  |
+| `WPA3_PSK`  | WPA3 Pre-Shared Key (WPA3-Personal).  |
+| `WPA2_WPA3_PSK`  | WPA2/WPA3 mixed mode.  |
+| `WAPI_PSK`  | WAPI (WLAN Authentication and Privacy Infrastructure).  |
+| `WPA2_ENTERPRISE`  | WPA2 Enterprise (using EAP).  |
 
 ### Ethernet LAN Chip Types (`ethLanChip`)
 
+Values are not case sensitive.
+
 | Chip Type  | Description  |
 |-|-|
-| `ETH_CHIP_TYPE_NONE`  | No Ethernet chip is used.  |
-| `ETH_CHIP_TYPE_LAN87XX`  | LAN87XX Ethernet chip series.  |
+| `""` (or any other value)  | No Ethernet chip is used.  |
+| `LAN87XX`  | LAN87XX Ethernet PHY on the internal EMAC (RMII).  |
+| `W5500`  | WIZnet W5500 SPI Ethernet chip (`spi...` settings). The firmware must be built with `HW_ETH_USE_W5500` defined (and SPI Ethernet enabled in sdkconfig).  |
 
 ### WiFi started on demand (`startMode`)
 
@@ -85,6 +96,8 @@ For the shortest connection also select the `wifi-fast-connect` sdkconfig fragme
 `wifiStaticIP`, `wifiStaticGateway`, `wifiStaticNetmask` and `wifiStaticDNS` give the WiFi station a static address with DHCP stopped. An invalid address is logged and DHCP is used. The address must be outside the router's DHCP pool (or reserved for the device). (RaftCore versions after 1.64.0)
 
 As the address differs per device it is usually set with the [`wifiip`](RaftNetworkManagerSysMod#wifiip-static-ip-for-this-device) API, which keeps it in NVS (namespace `netman`) and overrides the SysType settings. (RaftSysMods versions after 1.29.0)
+
+The static IP is applied each time WiFi starts, so a change (or `wifiip/clear`) is used from the next WiFi start (`wifistop` then `wifistart`, or a restart). When a static IP was in use and is now cleared (or can't be applied), DHCP is started again. Code using `NetworkSystem` directly can change it with `NetworkSystem::setWifiStaticIP(ip, gateway, netmask, dns)` (an empty `ip` for DHCP, an empty netmask for `255.255.255.0`, an empty `dns` for the gateway), which is likewise used from the next WiFi start. (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0)
 
 ### WiFi transmit power
 

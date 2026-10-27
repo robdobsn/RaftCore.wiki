@@ -58,6 +58,24 @@ RaftCore's [`devtypes/sets/`](https://github.com/robdobsn/RaftCore/tree/main/dev
 - **The same key from two other sources** is an error, unless `include` names the source to use (e.g. `"raftcore:LSM6DS3"`).
 - **Naming a source** in `include` (`"raftcore:LSM6DS3"`) takes the record from that source even if a local folder has one too.
 
+### Records with a warning (`_warning`, `acknowledge`)
+
+A record's `_warning` says what selecting it entails beyond the device itself - e.g. the CaliPile's [`generalCall`](DeviceTypeRecordFormat), which makes the bus send an I2C general call on every slot. Such a record has to be chosen deliberately:
+
+- A wildcard (`"*"`, `"<source>:*"`) doesn't select it; a build message says so. Named sets don't hold such records.
+- Named in `include`, it's selected, and the build reports `DEVICE TYPE WARNING: <key>: <text>` (a CMake warning) while it's enabled.
+- Listing its key in a top-level `acknowledge` accepts the warning: the wildcard then selects it and nothing is reported.
+
+```json
+{
+    "sources": { "raftcore": { "bundled": true } },
+    "builtin": { "include": ["raftcore:@common", "raftcore:CaliPile"] },
+    "acknowledge": ["CaliPile"]
+}
+```
+
+`acknowledge` in Common's and the SysType's files is joined. The same applies to `typeFile` (and the Device Types app asks before adding such a record, adding it to `acknowledge` if you go ahead; `raft devtypes push` asks before pushing one). A record's `_warning` isn't compiled in or put in type files. (RaftCore versions after 1.64.0)
+
 ### Board choices
 
 A record describes the device, and every board uses the same one. Choices for the board or product - the poll bus speed and the slots it applies to, the poll interval, samples kept, sample rate and scan priority - are set for the type in the SysType's DevMan [`typeSettings`](DeviceManagerSettings#typesettings), not by changing a copy of the record.
@@ -166,13 +184,13 @@ RaftCore's [GitHub Pages site](https://robdobsn.github.io/RaftCore/) publishes t
 | Path | Contents |
 |-|-|
 | `devtypes/index.json` | The versions published (`main` first, then releases, newest first) and the latest release |
-| `devtypes/<version>/catalogue.json` | Each record's key, file, SHA-256 and a summary (name, manufacturer, class, addresses, hardware type ID, whether it has data, custom decode code or init code), and the RaftCore version and record format |
+| `devtypes/<version>/catalogue.json` | Each record's key, file, SHA-256 and a summary (name, manufacturer, class, addresses, hardware type ID, whether it has data, custom decode code or init code, and its `_warning`), and the RaftCore version and record format |
 | `devtypes/<version>/records/<Key>.json` | Each record file, as it is in RaftCore |
 | `devtypes/<version>/DeviceTypeRecords.json` | All of them in one file |
 
 The [Device Types app](https://robdobsn.github.io/RaftCore/devtypes/app/) (raftjs `apps/devtypes`, see also [Raft Web Apps](RaftWebApps)) reads it. In the app you can:
 
-- browse and search the records (by name, manufacturer, class or I2C address);
+- browse and search the records (by name, manufacturer, class or I2C address); a record with a [warning](#records-with-a-warning-_warning-acknowledge) is marked, and adding it asks first;
 - connect to a device by Bluetooth or USB serial (Chrome or Edge), and see the devices it has found (with catalogue records for addresses it couldn't identify), the types it knows and its type file;
 - build a type file from RaftCore's records, git sources on GitHub (read at the commit their `ref` resolves to) and record files on your computer, as a `DeviceTypeSources.json` describes them. A project's `DeviceTypeSources.json` and lock can be imported, and give the same type file as `raft devtypes typefile`;
 - push the file to the device (upload, the device's check, apply, restart, verify), as `raft devtypes push` does, and read the device's file back;
@@ -192,12 +210,13 @@ A page on `https` can't open a WebSocket to a device on your network, so the hos
 | `init` | Create the SysType's `DeviceTypeSources.json` (Common's with `--common`) selecting `raftcore:*` |
 | `add <pattern>...` | Add to `builtin.include` (`--typefile`: `typeFile.include`). A pattern that doesn't resolve isn't added |
 | `remove <pattern>...` | Remove from `include`; a record selected by a wildcard is added to `exclude` |
+| `acknowledge <key>...` | Accept a record's [warning](#records-with-a-warning-_warning-acknowledge) (adds it to `acknowledge`). `add`, `list` (`!` before the key), `check` and `typefile` report the warnings of selected records not acknowledged |
 | `new <key> [--source <name>] [--address 0xHH]` | A new record file in a path source, with the fields to fill in |
 | `check` | The generator's checks on the compiled selection, and grammar and decode code checks on type file records |
 | `update` | Resolve git sources' refs again and update the lock file |
 | `diff [<key>]` | Local copies against the records they replace, and type file overrides against the compiled record |
 | `typefile` | Build the type file (`build/<SysType>/raft/devlib.json`, or `--out`), reporting size, CRC and kinds |
-| `push <device>` | Build the type file, upload it as `devlib.new.json`, show the device's check, ask, apply, wait for the restart and confirm the device loaded it. `--dry-run` stops after the check; `--yes` doesn't ask; warns if the device's file was changed since the last push from the project |
+| `push <device>` | Build the type file, upload it as `devlib.new.json`, show the device's check, ask, apply, wait for the restart and confirm the device loaded it. `--dry-run` stops after the check; `--yes` doesn't ask; warns if the device's file was changed since the last push from the project, and shows records with a warning and asks |
 | `pull <device>` | Download the device's type file and list the records that differ from the project's |
 | `status <device>` | What the device loaded at startup (per entry), its limits, and whether it is the project's file |
 

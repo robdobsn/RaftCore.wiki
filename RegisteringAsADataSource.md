@@ -109,17 +109,19 @@ Subscriptions choose how the two callbacks combine. The trigger is set in [State
 
 `rateHz` is the *check* rate (how often the StatePublisher loops over the subscription). For `time`, every check produces a send; for `change` / `timeorchange`, sends happen only when warranted, so an aggressive `rateHz` does not flood quiet topics.
 
-A subscription can also be created programmatically from a SysMod:
+A subscription can also be created programmatically from a SysMod, by calling `createSubscription` on the StatePublisher SysMod (`Publish`):
 
 ```cpp
-createSubscription("MyStatus",
+RaftSysMod* pStatePublisher = getSysManager() ? getSysManager()->getSysMod("Publish") : nullptr;
+if (pStatePublisher)
+    pStatePublisher->createSubscription("MyStatus",
                    channelId,        /* uint32_t */
                    /*rateHz*/ 5.0,
                    TRIGGER_ON_TIME_OR_CHANGE,
                    /*minMs*/ 100);
 ```
 
-See `RaftSysMod::createSubscription`. The topic name must match a registered data source.
+See `RaftSysMod::createSubscription` (the base implementation does nothing and returns `false`; StatePublisher implements it). The topic name must match a registered data source. Unlike a client's subscription, it is kept while the channel has no connection and publishes once it connects (RaftSysMods versions after 1.29.0).
 
 ---
 

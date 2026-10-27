@@ -67,7 +67,7 @@ Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysT
 Then:
 - **wireless connectivity:** WiFi and BLE, WiFi, BLE or none;
 - **OTA updates:** two app slots, or one larger one;
-- **I2C and sensors:** RaftCore's `common` or `extended` [named sets](DeviceTypeSources#named-sets), all, none built in, or no I2C;
+- **I2C and sensors:** RaftCore's `common` or `extended` [named sets](DeviceTypeSources#named-sets), all (`raftcore:*`, which leaves out records with a [warning](DeviceTypeSources#records-with-a-warning-_warning-acknowledge) unless added by name), none built in, or no I2C;
 - **decoding** of sensors added later from a [device type file](DeviceManagerSettings#device-type-file);
 - **a user SysMod.**
 

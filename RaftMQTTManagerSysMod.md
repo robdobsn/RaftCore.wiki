@@ -49,7 +49,7 @@
 | `enable` | bool | `false` | Master switch |
 | `brokerHostname` | string | `""` | MQTT broker hostname (resolved by DNS) or IP address |
 | `brokerPort` | int | `1883` | Broker port |
-| `clientID` | string | system unique string | Prefix of the MQTT client identifier. The system unique string is always appended (so when the key is absent the unique string appears twice); if set to `""` the [SystemName](TopLevelSysTypeConfig) is used as the prefix. |
+| `clientID` | string | `""` | Prefix of the MQTT client identifier, to which the system unique string is appended. When absent or `""` the [SystemName](TopLevelSysTypeConfig) is the prefix. (In RaftSysMods 1.29.0 and earlier an absent key used the unique string as the prefix, so it appeared twice.) |
 | `username` | string | `""` | Username sent in CONNECT. Not sent if empty. |
 | `password` | string | `""` | Password sent in CONNECT. Only sent when `username` is also set. |
 | `keepAliveSecs` | int | `30` | Keep-alive interval sent to the broker; `0` or values over 65535 use the default. A PINGREQ is sent every `keepAliveSecs / 2`. |
@@ -86,7 +86,7 @@ A SysMod can tell when its QoS 1 messages have reached the broker from the named
 
 ## Publishing data with `pubSources`
 
-In `postSetup()`, each entry in an outbound topic's `pubSources` creates a [StatePublisher](RaftStatePublisherSysMod) subscription for that topic's channel, as if a client had subscribed:
+In `postSetup()`, each entry in an outbound topic's `pubSources` creates a [StatePublisher](RaftStatePublisherSysMod) subscription for that topic's channel (with `createSubscription`):
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -95,7 +95,7 @@ In `postSetup()`, each entry in an outbound topic's `pubSources` creates a [Stat
 | `trigger` | `"timeorchange"` | `time`, `change` or `timeorchange` |
 | `minMs` | `50` | Minimum time between messages |
 
-StatePublisher removes a subscription when a publish finds no connection on its channel, and an outbound MQTT channel reports no connection while the broker isn't connected - see [Subscription Mechanism](RaftStatePublisherSysMod#subscription-mechanism).
+These subscriptions are kept while the broker isn't connected (unlike a client's subscription, which StatePublisher removes when its channel has no connection) and publish once it connects - see [Subscription Mechanism](RaftStatePublisherSysMod#subscription-mechanism). (RaftSysMods versions after 1.29.0; earlier, a publish made before the broker connected removed them.)
 
 ## Connection timing
 
