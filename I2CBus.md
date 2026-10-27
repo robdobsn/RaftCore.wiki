@@ -90,6 +90,7 @@ These parameters control how the bus is scanned for devices. They are read direc
 | `slotKnownWeight`, `slotChangedWeight` | int | 2, 3 | How often a multiplexer slot with an online device, or with a recent change, is scanned relative to an empty slot (1). See [I2C Device Scanning](I2CDeviceScanning#multiplexer-slot-scanning-order). |
 | `slotChangedMs` | int | 10000 | How long a slot counts as recently changed. |
 | `muxCheckMs` | int | 100 | Interval between multiplexer supervision probes (one multiplexer address per probe, in turn); 0 turns supervision off. |
+| `generalCallRoundMs` | int | 2000 | Time for a round of general calls over every slot (one slot at a time, in turn), when a selected device type record has a [`generalCall`](DeviceTypeRecordFormat) - none are sent otherwise. |
 | `scanBoost` | array of strings | `[]` | I2C addresses to promote to the highest scan priority (hex strings, e.g. `"0x6a"`). These are scanned more frequently and detected faster. An identification hook can add more at runtime with `setScanBoostAddrs()` (RaftI2C 1.23.0) - see [I2C Device Scanning](I2CDeviceScanning). |
 
 ### Bus Multiplexer Parameters (`mux`)

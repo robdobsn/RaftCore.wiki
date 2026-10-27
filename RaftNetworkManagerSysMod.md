@@ -1,7 +1,7 @@
 # NetworkManager SysMod
 
 ## Overview
-The Network Manager module is responsible for managing the network state, including WiFi and Ethernet configuration, retries, and connection monitoring. It provides APIs to configure WiFi in both STA (Station) and AP (Access Point) modes, manage Ethernet settings, and monitor network status. It also provides WiFi link diagnostics and recovers a link which has stopped passing data (see [`wifidiag`](#wifidiag-wifi-diagnostics-recovery-and-link-options) and [WiFi Link Troubleshooting](WiFiLinkTroubleshooting)).
+The Network Manager module is responsible for managing the network state, including WiFi and Ethernet configuration, retries, and connection monitoring. It provides APIs to configure WiFi in both STA (Station) and AP (Access Point) modes, manage Ethernet settings, and monitor network status. WiFi can be started at setup or on demand, with fast reconnect to the last access point and a per-device static IP for devices which must connect quickly (e.g. on waking from deep sleep - see [Network Manager Settings](RaftNetworkManagerSettings#wifi-started-on-demand-startmode)). It also provides WiFi link diagnostics and recovers a link which has stopped passing data (see [`wifidiag`](#wifidiag-wifi-diagnostics-recovery-and-link-options) and [WiFi Link Troubleshooting](WiFiLinkTroubleshooting)).
 
 ## NetworkManager Settings
 When constructed normally (in RaftCoreApp for instance) the NetworkManager is configured using the contents of the SysTypes key `NetMan`. The settings available to configure Network are described in [Network Manager Settings](RaftNetworkManagerSettings)
@@ -26,10 +26,22 @@ Sets up the network based on the provided configuration, including enabling WiFi
 
 - **Steps**:
   - Retrieves the network settings from the system configuration.
+  - Applies a static IP set for this device with [`wifiip`](#wifiip-static-ip-for-this-device) (kept in NVS), which overrides the SysType's `wifiStatic...` settings.
   - Sets the hostname based on the system's friendly name (if available).
-  - Configures the network (WiFi STA/AP modes and Ethernet).
+  - Configures the network (WiFi STA/AP modes and Ethernet). WiFi is started here unless `startMode` is `onDemand`.
   - Logs the network configuration.
-  - Configures WiFi STA and AP SSID and passwords.
+  - If WiFi is started, configures WiFi STA and AP SSID and passwords from the settings (`wifiSSID`, `wifiPW`, `wifiAPSSID`, `wifiAPPW`). With `startMode` `onDemand` this is done each time WiFi starts. STA credentials are only reconfigured if they differ from the stored ones, as reconfiguring causes a disconnect and reconnect and forgets the fast reconnect access point.
+
+---
+
+## Starting WiFi on demand
+
+With `"startMode": "onDemand"` in the `NetMan` settings WiFi isn't started at setup (see [WiFi started on demand](RaftNetworkManagerSettings#wifi-started-on-demand-startmode)). It is started and stopped with:
+
+- a JSON command from another SysMod (`receiveCmdJSON`), e.g. `sysModSendCmdJSON("NetMan", R"({"cmd":"wifiStart","fullScan":0})")` or `{"cmd":"wifiStop"}`. `wifiStart` returns `RAFT_INVALID_OPERATION` if WiFi couldn't be started (e.g. neither `wifiSTAEn` nor `wifiAPEn` is set);
+- the [`wifistart` and `wifistop`](#wifistart-and-wifistop-start-and-stop-wifi) API.
+
+`fullScan` 1 forgets the [fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect) access point for this start and scans all channels for the strongest. The `w`, `wap` and `wc` APIs start WiFi first if it is stopped. (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0)
 
 ---
 
@@ -61,12 +73,15 @@ The API for NetworkManager is included in the [Raft API List](RaftFullAPIList)
 | `/wifipause` | GET    | Pause or resume WiFi, e.g., `/wifipause/pause`, `/wifipause/resume`. |
 | `/wifiscan`  | GET    | Scan for WiFi networks: `/wifiscan/start` starts a scan, `/wifiscan/results` returns scan status (in progress / done / failed) and cached results. |
 | `/wifidiag`  | GET    | WiFi link diagnostics. With parameters, sets link options (power save, TX power, protocol, bandwidth, gateway ping and recovery, AP lock). (RaftCore versions after 1.58.1) |
+| `/wifistart` | GET    | Start WiFi (e.g. when `startMode` is `onDemand`), `/wifistart?fullScan=1` scans all channels for the strongest access point. (RaftSysMods versions after 1.29.0) |
+| `/wifistop`  | GET    | Stop WiFi. (RaftSysMods versions after 1.29.0) |
+| `/wifiip`    | GET    | Static IP for this device, e.g. `/wifiip/192.168.1.30/192.168.1.1`, `/wifiip/clear`, `/wifiip` to show it. (RaftSysMods versions after 1.29.0) |
 
 ## API Details
 
 ### `/w` (WiFi STA Setup)
 
-- **Description**: Configures the WiFi STA mode by setting the SSID and password.
+- **Description**: Configures the WiFi STA mode by setting the SSID and password. WiFi is started first if it is stopped (`startMode` `onDemand`). The credentials are always reconfigured (a disconnect and reconnect), even if unchanged, and any [fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect) access point is forgotten.
 - **Method**: GET
 - **URL Parameters**:
   - SSID: The WiFi SSID.
@@ -76,7 +91,7 @@ The API for NetworkManager is included in the [Raft API List](RaftFullAPIList)
 
 ### `/wap` (WiFi AP Setup)
 
-- **Description**: Configures the WiFi AP mode by setting the SSID and password.
+- **Description**: Configures the WiFi AP mode by setting the SSID and password. WiFi is started first if it is stopped (`startMode` `onDemand`).
 - **Method**: GET
 - **URL Parameters**:
   - SSID: The WiFi AP SSID.
@@ -86,7 +101,7 @@ The API for NetworkManager is included in the [Raft API List](RaftFullAPIList)
 
 ### `/wc` (WiFi Clear)
 
-- **Description**: Clears the stored WiFi credentials and optionally restarts the system.
+- **Description**: Clears the stored WiFi credentials and optionally restarts the system. WiFi is started first if it is stopped (`startMode` `onDemand`), as it must be started to clear them.
 - **Method**: GET
 - **URL Parameters**: Optionally, `norestart` to avoid restarting the system.
 - **Example**: `/wc/norestart`
@@ -215,6 +230,25 @@ A client can support both current and older firmware using the presence of the `
    - **`scan` object present (current firmware)**: if `scan.state` is `scanning` keep polling (the `wifi` list, if not empty, is from the previous scan and can be shown as interim information); if `done` (and `scan.id` matches the value from step 1) the `wifi` list is the result of the scan; if `failed` stop (or restart the scan) and report `scan.err`.
    - **no `scan` object (older firmware)**: `"rslt":"fail"` means the scan is still in progress so keep polling; `"rslt":"ok"` with a `wifi` list means the scan is complete - keep this list and don't request `results` again as the next request will return an empty list.
 
+### `/wifistart` and `/wifistop` (Start and stop WiFi)
+
+- **Description**: Start or stop WiFi - used when `startMode` is `onDemand` (see [Starting WiFi on demand](#starting-wifi-on-demand)), but `wifistop` also stops WiFi started at setup. Starting WiFi which is already started does nothing. If WiFi is paused (`wifipause`) it starts when resumed. (RaftSysMods versions after 1.29.0)
+- **Method**: GET
+- **URL Parameters**:
+  - `fullScan=1` (`wifistart` only): forget the [fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect) access point for this start and scan all channels (of the `wifiBand` band) for the strongest access point.
+- **Example**: `/wifistart?fullScan=1`
+- **Response**: JSON with success or failure, e.g. `{"req":"wifistart","rslt":"ok"}`. `wifistart` fails if WiFi couldn't be started (e.g. neither `wifiSTAEn` nor `wifiAPEn` is set).
+
+### `/wifiip` (Static IP for this device)
+
+- **Description**: Sets a static IP for the WiFi station of this device. It is kept in NVS (namespace `netman`) and overrides the SysType's `wifiStaticIP`, `wifiStaticGateway`, `wifiStaticNetmask` and `wifiStaticDNS` settings (see [Static IP](RaftNetworkManagerSettings#static-ip)). The setting is read when NetMan is set up, so it is used from the next restart (or wake from deep sleep). The address must be outside the router's DHCP pool (or reserved for the device). (RaftSysMods versions after 1.29.0)
+- **Method**: GET
+- **Examples**:
+  - `/wifiip/192.168.1.30/192.168.1.1[/netmask[/dns]]` sets the address and gateway. The netmask defaults to `255.255.255.0` and the DNS server to the gateway.
+  - `/wifiip/clear` clears it, so the SysType setting (normally DHCP) is used.
+  - `/wifiip` shows the setting.
+- **Response**: JSON with the setting, e.g. `{"req":"wifiip/192.168.1.30/192.168.1.1","wifiip":{"wifiStaticIP":"192.168.1.30","wifiStaticGateway":"192.168.1.1"},"rslt":"ok"}`. An address which isn't valid gives `"rslt":"fail"` with `"error":"invalidAddress"`.
+
 ### `/wifidiag` (WiFi diagnostics, recovery and link options)
 
 - **Description**: Returns WiFi station link diagnostics. Any parameters given change link options first. Options set this way last until a restart; the initial values come from the `NetMan` `wifiDiag` settings (see [Network Manager Settings](RaftNetworkManagerSettings#wifi-diagnostics-and-recovery-wifidiag)). (RaftCore versions after 1.58.1)
@@ -284,6 +318,23 @@ Safeguards:
 Recoveries are logged as warnings, for example `gateway 192.168.86.1 unreachable for 4 pings while associated with fc:ec:da:11:ef:7d (rssi -75) - recovery 1` and `recovery joining fc:ec:da:11:eb:3b (rssi -77) and avoiding fc:ec:da:11:ef:7d for 600s`. Set `pingMs` to 0 in `wifiDiag` to turn pinging and recovery off.
 
 If recoveries happen regularly on one access point, check the device's transmit power (see [WiFi transmit power](RaftNetworkManagerSettings#wifi-transmit-power)) and its free heap (`heap` above).
+
+---
+
+## Named values
+
+NetMan provides these [named values](SysMods#inter-sysmod-commands-and-named-values) (e.g. `sysModGetNamedValue("NetMan", "connMs", isValid)`):
+
+| Name | Description |
+|-|-|
+| `RSSI` | WiFi STA RSSI (dBm). Any name starting with `R` gives the RSSI. RaftCore versions after 1.64.0 also read it when the IP address is obtained, so a short connection still reports it |
+| `started` | 1 if WiFi is started (or will start when resumed from `wifipause`) |
+| `connected` | 1 if connected with an IP address (WiFi or Ethernet) |
+| `connMs` | Time (ms) from the latest WiFi start to getting an IP address (0 if not yet) |
+| `fastReconnect` | 1 if the latest WiFi start went straight to the remembered access point ([fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect)) |
+| `fastFallbacks` | Number of times since boot that the remembered access point failed and a scan was made |
+
+`started`, `connected`, `connMs`, `fastReconnect` and `fastFallbacks` are in RaftSysMods versions after 1.29.0.
 
 ---
 

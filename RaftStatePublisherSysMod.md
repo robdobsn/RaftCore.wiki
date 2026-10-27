@@ -50,7 +50,8 @@ Subscriptions are created and updated through the `/subscription` REST API endpo
 
 Subscriptions are specific to the communication channel on which the request is made, and last while the client is connected:
 - A subscription is removed when a publish finds no connection on its channel: a WebSocket connection slot with no client, or BLE with no central connected. A WebSocket channel belongs to a connection slot, so otherwise the next client in the slot would get the publishes without subscribing. Clients subscribe when they connect (raftjs does).
-- Channels that don't report connections (serial, MQTT) keep their subscriptions.
+- An MQTT channel reports no connection while the broker isn't connected (and an inbound-topic channel always does), so its subscriptions - including those created from the [MQTTManager](RaftMQTTManagerSysMod) `pubSources` config - are removed by a publish made while MQTT is disconnected.
+- Channels that don't report connections (serial) keep their subscriptions.
 - (In RaftSysMods 1.27 and earlier, a subscription was kept when its connection had gone, and a `rateHz` of 0 kept it with a rate of 0, which published as fast as `minMs` allowed.)
 
 Example Subscription Request:

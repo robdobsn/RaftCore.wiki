@@ -153,6 +153,7 @@ A typical `features.cmake` sets:
 | `UI_SOURCE_PATH` | Path to WebUI source (relative to SysType dir) | `"WebUI"` |
 | `WEB_UI_GEN_FLAGS` | Optional flags for WebUI generation | `"--nogzip"` |
 | `DEV_TYPE_JSON_FILES` | Additional DevType JSON files | Paths to JSON files |
+| `RAFT_SDKCONFIG_FRAGMENTS` | sdkconfig fragments to apply (see [4.1](#41-sdkconfig-merging)) | `wifi-fast-connect deep-sleep-fast-wake` |
 
 ### 3.3 Raft library resolution
 
@@ -194,14 +195,30 @@ Phase 2 performs the bulk of the build configuration. Each sub-stage adds custom
 
 ### 4.1 SDKConfig merging
 
-ESP IDF uses `sdkconfig.defaults` files to set default Kconfig values. The Raft build system supports a two-layer approach:
+ESP IDF uses `sdkconfig.defaults` files to set default Kconfig values. The Raft build system applies these layers in order, later ones overriding earlier ones by `CONFIG_` key:
 
-- **Common base**: `systypes/Common/sdkconfig.defaults`
-- **SysType overrides**: `systypes/<SysType>/sdkconfig.defaults`
+1. **Common base**: `systypes/Common/sdkconfig.defaults`
+2. **Fragments** (optional): the sdkconfig fragments listed in `RAFT_SDKCONFIG_FRAGMENTS`, in the order listed
+3. **SysType overrides**: `systypes/<SysType>/sdkconfig.defaults`
 
-Merging is performed by `MergeSysTypeConfigs.py --mode sdkconfig`. The Common file is included first, and any CONFIG keys present in the SysType-specific file override the Common values. The merged result is written to `build/<SysType>/raft/sdkconfig.defaults.merged` and then used to seed the ESP IDF `sdkconfig`.
+Merging is performed by `MergeSysTypeConfigs.py --mode sdkconfig` (with a `--fragment` argument per fragment). The merged result is written to `build/<SysType>/raft/sdkconfig.defaults.merged` and then used to seed the ESP IDF `sdkconfig`.
 
-A custom target (`sdkconfig`) ensures the merged file is regenerated whenever either source file changes.
+A custom target (`sdkconfig`) ensures the merged file is regenerated whenever any of the source files changes.
+
+#### sdkconfig fragments
+
+A fragment is a set of ESP-IDF settings for a purpose, selected in `features.cmake` (the SysType's or `systypes/Common/features.cmake`) instead of being copied into `sdkconfig.defaults`. (RaftCore versions after 1.64.0)
+
+```cmake
+set(RAFT_SDKCONFIG_FRAGMENTS wifi-fast-connect deep-sleep-fast-wake)
+```
+
+Each entry is the name of a fragment in RaftCore's `sdkconfig-fragments` folder (the file `<name>.defaults`) or a path, relative to the project folder, to the project's own fragment (e.g. `systypes/Common/low-power.defaults`). A name which is neither stops the build with an error. As fragments come before the SysType's `sdkconfig.defaults`, a SysType can still override any setting a fragment makes. Without `RAFT_SDKCONFIG_FRAGMENTS` the merged output is the same as before.
+
+| Fragment | Purpose |
+|-|-|
+| `wifi-fast-connect` | Shorter DHCP on each WiFi connection: restores the last lease (`CONFIG_LWIP_DHCP_RESTORE_LAST_IP`) and doesn't ARP-check the offered address (`CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP`). Use with NetMan `wifiSTAFastReconnect` (see [Fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect)) |
+| `deep-sleep-fast-wake` | Shorter boot after a wake from deep sleep: no app image check on a deep-sleep wake (`CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP`, not used with secure boot) and bootloader warnings only (`CONFIG_BOOTLOADER_LOG_LEVEL_WARN`) |
 
 ### 4.2 SysTypes JSON merging
 
@@ -337,7 +354,7 @@ The per-SysType intermediate artifacts directory (`RAFT_BUILD_ARTIFACTS_FOLDER`)
 
 | File / Folder | Purpose |
 |-|-|
-| `sdkconfig.defaults.merged` | Merged sdkconfig from Common + SysType |
+| `sdkconfig.defaults.merged` | Merged sdkconfig from Common + fragments + SysType |
 | `sdkconfig` | Final ESP IDF sdkconfig (copy of merged defaults) |
 | `SysTypes.json.merged` | Merged SysType JSON from Common + SysType |
 | `SysTypeInfoRecs.h` | Generated C++ header with SysType JSON as string literals |
@@ -359,7 +376,7 @@ All build scripts live in the `scripts/` directory of RaftCore:
 |-|-|-|
 | `RaftBootstrap.cmake` | CMake | SysType resolution, features.cmake, library fetch |
 | `RaftBootstrapPhase2.cmake` | CMake | Config merging, header gen, ESP IDF integration, partitions, WebUI, FS image |
-| `MergeSysTypeConfigs.py` | Python | Merges Common + SysType sdkconfig.defaults and SysTypes.json files |
+| `MergeSysTypeConfigs.py` | Python | Merges Common + SysType sdkconfig.defaults (with any sdkconfig fragments) and SysTypes.json files |
 | `GenerateSysTypes.py` | Python | Converts merged SysTypes.json to SysTypeInfoRecs.h (C++ header with versioning) |
 | `ProcessDevTypeJsonToC.py` | Python | Converts DevTypes.json to DeviceTypeRecords and DevicePollRecords headers |
 | `DecodeGenerator.py` | Python | Generates C++ decode functions and output structs from device type definitions (called by ProcessDevTypeJsonToC.py) |

@@ -23,7 +23,7 @@ The build system **automatically merges** several configuration files from the `
 | File | How `Common/` and `<SysType>/` are combined |
 |---|---|
 | `SysTypes.json` | **Shallow merge** at the top-level key level. Top-level keys present in the SysType file replace (do not deep-merge) those from `Common/`. Result: `build/<SysType>/raft/SysTypes.json.merged`. |
-| `sdkconfig.defaults` | **Line-by-line merge** keyed on `CONFIG_*` names. SysType lines override Common values for the same key; comments and unrelated lines from both files are preserved. Result: `build/<SysType>/raft/sdkconfig.defaults.merged`. |
+| `sdkconfig.defaults` | **Line-by-line merge** keyed on `CONFIG_*` names. SysType lines override Common values for the same key (and any [sdkconfig fragments](#sdkconfig-fragments) sit between the two); comments and unrelated lines from both files are preserved. Result: `build/<SysType>/raft/sdkconfig.defaults.merged`. |
 | `DevTypes.json` | **Both files are passed through** to `ProcessDevTypeJsonToC.py`, so device type records can be defined in either folder; `Common/DevTypes.json` is processed first, then `<SysType>/DevTypes.json`. |
 | `features.cmake` | **Not merged** — the SysType file is `include()`-d by CMake, and a SysType `features.cmake` typically calls `include(...)` on the Common file itself before adding overrides. |
 | `partitions.csv` | **Not merged** — the SysType's file is used if present, otherwise the Common one. The chosen file is copied to `build/raft/partitions.csv` so `sdkconfig.defaults` can reference it portably. See [Partitions and Flash Layout](PartitionsAndFlashLayout). |
@@ -190,6 +190,16 @@ CONFIG_SPIRAM=n
 So, for instance, to change the flash-size for the device you are using you would need to remove the CONFIG_ESPTOOLPY_FLASHSIZE_4MB and insert, for example, CONFIG_ESPTOOLPY_FLASHSIZE_8MB
 
 For more details on the settings in sdkconfig files [see the ESP IDF documentation](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/kconfig.html)
+
+#### sdkconfig fragments
+
+Settings for a purpose can be selected in `features.cmake` from RaftCore's `sdkconfig-fragments` folder instead of being copied into `sdkconfig.defaults` (RaftCore versions after 1.64.0):
+
+```cmake
+set(RAFT_SDKCONFIG_FRAGMENTS wifi-fast-connect deep-sleep-fast-wake)
+```
+
+`wifi-fast-connect` shortens DHCP on each WiFi connection (use with NetMan [fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect)) and `deep-sleep-fast-wake` shortens the boot after a wake from deep sleep. An entry can also be a path (relative to the project folder) to the project's own fragment. Fragments are applied after `Common/sdkconfig.defaults` and before the SysType's `sdkconfig.defaults`, so the SysType can override them. See [Raft Build Process](RaftBuildProcess#sdkconfig-fragments).
 
 ### partitions.csv
 

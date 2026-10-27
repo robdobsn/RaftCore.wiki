@@ -134,6 +134,8 @@ Every slot is in every cycle, so a quiet slot is still covered; the cycle is the
 
 Every `muxCheckMs` (100 ms) one multiplexer address is probed, in turn, on the slot it is reached through, so a multiplexer that goes (a hub unplugged) or comes is noticed within a few hundred ms. When one goes, the devices on its slots are reported as gone (including devices that aren't polled). After startup, a multiplexer change doesn't restart scanning: its slots are marked as changed (so they are visited most) and a fast scan runs for up to `fastScanMaxMs`. During startup the multiplexers are scanned again from the start, as before.
 
+A device that stays off the bus until it gets a general call (its record has a [`generalCall`](DeviceTypeRecordFormat), e.g. the Excelitas CaliPile) is woken by the scanner: in the fast and slow modes it sends the general calls of the enabled records on one slot at a time in turn, a full round of the slots taking `generalCallRoundMs` (2 s), and the device is then found by the ordinary scan. `busstatus` counts them (`scan.generalCalls`). (RaftI2C versions after 1.24.0)
+
 ### Avoiding False Detections
 
 The scanner implements several checks to avoid incorrectly detecting the same device multiple times:

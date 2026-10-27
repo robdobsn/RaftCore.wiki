@@ -8,6 +8,16 @@
 | `defaultHostname`  | The default hostname for the system.  | string  | `""`  | `"myDevice"`  |
 | `wifiSTAScanThreshold`  | The WiFi STA scan threshold based on authentication mode.  | wifi_auth_mode_t  | `WIFI_AUTH_WPA2_PSK`  | `WIFI_AUTH_OPEN`  |
 | `wifiSTAConnectBySignal`  | WiFi STA access point selection. When `true` all channels are scanned and the strongest access point with the configured SSID is joined. When `false` ESP-IDF's fast scan is used, which joins the first matching access point found (possibly a weak one on a network with multiple access points) but connects a little faster. (RaftCore versions after 1.54.1)  | boolean  | `true`  | `false`  |
+| `startMode`  | When WiFi is started. `auto`: at setup. `onDemand`: not at setup - started and stopped with the NetMan `wifiStart` / `wifiStop` commands or the `wifistart` / `wifistop` API. See [WiFi started on demand](#wifi-started-on-demand-startmode) below. (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0)  | string  | `"auto"`  | `"onDemand"`  |
+| `wifiSSID`, `wifiPW`  | WiFi STA credentials applied by NetMan each time WiFi starts, but only if they differ from the credentials already stored by the WiFi driver (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0 - earlier versions reconfigured them, with a disconnect and reconnect, at every setup). `WiFiSSID` / `WiFiPass` are also accepted. `wifiAPSSID` / `wifiAPPW` do the same for the AP.  | string  | `""`  | `"myssid"`  |
+| `wifiSTAFastReconnect`  | Remember the access point connected to (BSSID and channel) and connect straight to it on the next WiFi start without scanning. See [Fast reconnect](#fast-reconnect-wifistafastreconnect) below. (RaftCore versions after 1.64.0)  | boolean  | `false`  | `true`  |
+| `wifiSTAFastReconnectMinRSSI`  | An access point weaker than this (dBm) isn't remembered, so a better one is looked for on the next start. 0 for no minimum.  | int  | `-80`  | `-75`  |
+| `wifiSTAFastReconnectMaxUses`  | Scan again after the remembered access point has been used this many times (e.g. to find a better access point on a mesh network). 0 for no limit.  | uint32_t  | `0`  | `20`  |
+| `wifiBand`  | WiFi band on chips with 5 GHz (ESP-IDF 5.4 or later): `2g` or `5g`. A scan of one band is much shorter. Any other value (including the default `auto`) leaves the driver's band setting alone. Set when the station starts, only if different. (RaftCore versions after 1.64.0)  | string  | `"auto"`  | `"2g"`  |
+| `wifiStaticIP`  | WiFi STA static IP address. Blank for DHCP. When set DHCP is stopped, which saves the time it takes on each connection. Usually set per device with the [`wifiip`](RaftNetworkManagerSysMod#wifiip-static-ip-for-this-device) API instead. See [Static IP](#static-ip) below. (RaftCore versions after 1.64.0)  | string  | `""`  | `"192.168.1.30"`  |
+| `wifiStaticGateway`  | Gateway for the static IP (required with `wifiStaticIP`).  | string  | `""`  | `"192.168.1.1"`  |
+| `wifiStaticNetmask`  | Netmask for the static IP.  | string  | `"255.255.255.0"`  | `"255.255.0.0"`  |
+| `wifiStaticDNS`  | DNS server for the static IP. Blank uses the gateway.  | string  | `""`  | `"8.8.8.8"`  |
 | `wifiTxPowerDbm`  | Maximum WiFi transmit power in dBm (2 to 20). 0 leaves the ESP-IDF default (20 dBm). Applied before the first connection. Some boards need this limited: see [WiFi transmit power](#wifi-transmit-power) below. (RaftCore versions after 1.58.1)  | int  | `0`  | `15`  |
 | `wifiDiag`  | WiFi link diagnostics, recovery and link options, as an object. See [WiFi diagnostics and recovery](#wifi-diagnostics-and-recovery-wifidiag) below. (RaftCore versions after 1.58.1)  | object  | see below  | `{"logS": 60}`  |
 | `wifiAPAuthMode`  | The WiFi AP authentication mode.  | wifi_auth_mode_t  | `WIFI_AUTH_WPA2_PSK`  | `WIFI_AUTH_WPA3_PSK`  |
@@ -43,6 +53,38 @@
 |-|-|
 | `ETH_CHIP_TYPE_NONE`  | No Ethernet chip is used.  |
 | `ETH_CHIP_TYPE_LAN87XX`  | LAN87XX Ethernet chip series.  |
+
+### WiFi started on demand (`startMode`)
+
+With `"startMode": "onDemand"` NetMan sets up the network but doesn't start WiFi - e.g. for a battery device which uses the network on only some of its wakes from deep sleep. (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0)
+
+- Start and stop WiFi from another SysMod with `sysModSendCmdJSON("NetMan", R"({"cmd":"wifiStart","fullScan":0})")` and `{"cmd":"wifiStop"}`, or with the [`wifistart`](RaftNetworkManagerSysMod#wifistart-and-wifistop-start-and-stop-wifi) / `wifistop` API. `fullScan` 1 forgets the [fast reconnect](#fast-reconnect-wifistafastreconnect) access point for this start.
+- `wifiSSID` / `wifiPW` are applied when WiFi starts (if they differ from the stored credentials).
+- The `w`, `wap` and `wc` APIs start WiFi first if it is stopped.
+- While WiFi is stopped, pause and resume (`wifipause`) and auto-reconnect don't start it, and SysManager's [`rebootIfDiscMins`](RaftSysManagerSettings) doesn't count the time as disconnected. With `startMode` `auto` (or Ethernet enabled) it counts as before.
+- TX power (`wifiTxPowerDbm`) and the `wifiDiag` link options are applied each time WiFi starts.
+
+`wifiSTAEn` (or `wifiAPEn`) must still be set: `wifiStart` fails if neither is enabled.
+
+### Fast reconnect (`wifiSTAFastReconnect`)
+
+With `wifiSTAFastReconnect` the access point connected to (BSSID and channel) is kept in RTC memory, and the next WiFi start connects straight to it without scanning. RTC memory survives deep sleep and software restarts but not power on. (RaftCore versions after 1.64.0)
+
+- **First connect / after power on**: there is no remembered access point, so a normal scan is made. The access point connected to is then remembered (unless its RSSI is below `wifiSTAFastReconnectMinRSSI`).
+- **Remembered access point fails** (or the connection to it is lost): it is forgotten and the same WiFi start falls back to a normal scan. The NetMan [named value](RaftNetworkManagerSysMod#named-values) `fastFallbacks` counts these.
+- **Used `wifiSTAFastReconnectMaxUses` times**: a scan is made again.
+- **New credentials** (`w/SSID/password`): the remembered access point is forgotten.
+- **Full scan** (`{"cmd":"wifiStart","fullScan":1}` or `wifistart?fullScan=1`): this start forgets the remembered access point and scans all channels (of the `wifiBand` band) for the strongest - e.g. after a restart, or when connections keep failing. Leave `wifiSTAConnectBySignal` at its default (`true`) with fast reconnect: a scan which joins the first access point found can pick a weak one, which fast reconnect then keeps using.
+- The remembered access point is set in the WiFi driver's RAM config, so nothing is written to flash on each start.
+- Not for networks which rely on 802.11v/k roaming (BTM/MBO), as the device chooses the access point.
+
+For the shortest connection also select the `wifi-fast-connect` sdkconfig fragment (shorter DHCP - see [SysTypes](SysTypes#sdkconfig-fragments)), set `wifiBand` on chips with 5 GHz, and use a [static IP](#static-ip). On an ESP32-C5 waking from deep sleep this took the time from boot to an IP address from 15.3 s (defaults) to about 0.3 s.
+
+### Static IP
+
+`wifiStaticIP`, `wifiStaticGateway`, `wifiStaticNetmask` and `wifiStaticDNS` give the WiFi station a static address with DHCP stopped. An invalid address is logged and DHCP is used. The address must be outside the router's DHCP pool (or reserved for the device). (RaftCore versions after 1.64.0)
+
+As the address differs per device it is usually set with the [`wifiip`](RaftNetworkManagerSysMod#wifiip-static-ip-for-this-device) API, which keeps it in NVS (namespace `netman`) and overrides the SysType settings. (RaftSysMods versions after 1.29.0)
 
 ### WiFi transmit power
 
@@ -95,5 +137,16 @@ Example:
     "wifiDiag": {
         "logS": 60
     }
+}
+```
+
+A battery device which starts WiFi on demand and connects quickly on a 5 GHz-capable chip:
+
+```json
+"NetMan": {
+    "wifiSTAEn": 1,
+    "startMode": "onDemand",
+    "wifiSTAFastReconnect": 1,
+    "wifiBand": "2g"
 }
 ```
