@@ -209,6 +209,7 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 | `bus` | string | One of `deviceid` or `bus`+`addr` | Bus name (e.g., `I2CA`) or bus number. |
 | `addr` | string | One of `deviceid` or `bus`+`addr` | Device address as plain hex without `0x` prefix (e.g., `6a` for I2C address 0x6A). |
 | `hexWr` | string | No | Hex-encoded bytes to write to the device. |
+| `hexWrs` | string | No | Several writes sent as a batch, comma separated (e.g. `a950,7008,7483,a940`): one after the other with nothing else on the bus between them - no poll of this or any other device - so an action of several writes can't have a poll in the middle (one that selects a register bank, writes, and selects the normal bank again, say). Up to 32. Used in place of `hexWr`; a read (`numToRd`) follows the last write. From RaftCore 1.65.0 and RaftI2C 1.25.0 |
 | `numToRd` | int | No | Number of bytes to read back from the device. When non-zero the response is sent when the read completes and contains the data as `rdData`. |
 | `timeoutMs` | int | No | How long to allow for the bus transaction (default 1000 ms, maximum 60000 ms). See the note on deferred responses below. |
 | `msgKey` | string | No | Optional key for response correlation. |
@@ -235,6 +236,10 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 
 `rdData` (hex) is only present when `numToRd` is non-zero. A write-only request (`numToRd` omitted or 0) returns `"rslt": "ok"` once the write has completed on the bus, or the bus error (e.g. `BUS_ACK_ERROR` if no device acknowledged).
 
+A batch (`hexWrs`) replies once, after its last write, with `"numWr"`: the number of writes sent; the first write that failed, if any, gives the error. Firmware without batches ignores `hexWrs` (writing nothing), and its reply has no `numWr` - raftjs then sends an action's writes one at a time.
+
+A request to a device whose access is barred for the moment - during a pause in the device's poll, e.g. while it measures - waits until the bar ends (up to 2 s), and the requests queued behind it with it, rather than failing (RaftI2C 1.25.0; earlier firmware fails it with `BUS_BARRED`).
+
 ### Error Responses:
 
 - `failBusMissing`: Neither `deviceid` nor `bus` parameter provided.
@@ -242,6 +247,7 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 - `failBusNotFound`: The specified bus was not found.
 - `failDeviceNotOnBus`: The device is not on a bus (e.g. a directly-connected device).
 - `failBusQueueFull`: The bus request queue is full.
+- `failBadHexWrs`: A `hexWrs` write is empty or not whole hex bytes, or there are more than 32.
 - `BUS_ACK_ERROR`, `BUS_SW_TIME_OUT`, ...: The bus transaction failed (e.g. no device acknowledged at the address).
 - `timeout`: The bus transaction did not complete within `timeoutMs`.
 - `readTimeout`: The read did not complete in time (non-deferred transports only, see below).
