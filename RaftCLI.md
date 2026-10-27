@@ -65,6 +65,7 @@ Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysT
 - the chip, with safe defaults if you don't know the rest.
 
 Then:
+- **app type:** `general` (the usual defaults) or `battery` (sleeps and wakes to report: WiFi started on demand by the app, fast reconnect to the remembered access point, no access point or mDNS, RaftCore's `wifi-fast-connect` sdkconfig fragment). The type sets the defaults of the questions below; every one can still be changed;
 - **wireless connectivity:** WiFi and BLE, WiFi, BLE or none;
 - **OTA updates:** two app slots, or one larger one;
 - **I2C and sensors:** RaftCore's `common` or `extended` [named sets](DeviceTypeSources#named-sets), all (`raftcore:*`, which leaves out records with a [warning](DeviceTypeSources#records-with-a-warning-_warning-acknowledge) unless added by name), none built in, or no I2C;
