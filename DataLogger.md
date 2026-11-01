@@ -10,6 +10,7 @@ The **DataLogger** is a SysMod that records device data to on-board flash storag
 - Configurable session duration with automatic stop
 - A start that would produce more data than can sensibly be written is refused, with an explanation - and the rate can be estimated before starting
 - Starting and stopping never hold up the main loop: start and stop reply when they are done (a deferred reply)
+- A running session is stopped and its file closed when the system restarts or powers down, or enters a low-power mode (the [`shutdown` and `lowPower` commands](SysMods#commands-sent-to-all-sysmods))
 - Double-buffered writes, so the bus polling task never waits for the file system; the log file is opened, written and closed on the [file system worker](FileSystem#the-file-system-worker), so the main loop doesn't either
 - Log files stored in `/local/logs/` on the device file system
 

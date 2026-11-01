@@ -163,6 +163,12 @@ Because endpoints are channel-agnostic, your API handlers should:
 - Return JSON responses (the standard format for all channels)
 - Use the `sourceInfo.channelID` if you need to identify or respond to specific channels
 
+### Activity tracking
+
+`RestAPIEndpointManager` records every call to an endpoint's main callback, whichever transport makes it, so a SysMod can tell when the API was last used (RaftCore after 1.65.0). `getLastApiCallMs(isValid)` gives the time as `millis()` (`isValid` is false until the first call since boot) and `getApiCallCount()` the number of calls. SysManager's [`ApiIdleSecs`](RaftSysManager#double-getnamedvalueconst-char-sysmodname-const-char-valuename-bool-isvalid) gives the seconds since the last call.
+
+A call to any endpoint counts, including status endpoints, so a client that polls keeps this at about zero.
+
 ---
 
 ## API Handler Methods

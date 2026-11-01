@@ -217,3 +217,12 @@ While the bridge is open, RICREST messages can be wrapped in `MSG_PROTOCOL_BRIDG
 ## Diagnostics
 
 `CommsChannelManager` exposes `getInfoJSON()` which returns a JSON list describing every registered channel — its ID, name, interface, protocol, and queue stats. This is useful from a SysMod's `getDebugJSON()` override.
+
+`CommsChannelManager` (SysMod name `CommsMan`) also provides [named values](SysMods#inter-sysmod-commands-and-named-values) for activity (RaftCore after 1.65.0):
+
+| Value | Meaning |
+|-|-|
+| `rxIdleSecs` | Seconds since the last inbound message on any channel (not valid until a message has been received) |
+| `rxMsgCount` | Inbound messages since boot |
+
+`getLastInboundMsgMs(isValid)` gives the same time as `millis()`. SysManager's [`RxIdleSecs`](RaftSysManager#double-getnamedvalueconst-char-sysmodname-const-char-valuename-bool-isvalid) is the usual way to read it.

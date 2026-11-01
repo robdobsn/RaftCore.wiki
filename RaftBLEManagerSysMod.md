@@ -161,6 +161,17 @@ Outbound queueing is handled by `BLEGattOutbound`, which keeps two queues:
 - A message partly sent from one queue is finished before anything is sent from the other, so HDLC frames aren't interleaved.
 - An indication not acknowledged within `outMsgsInFlightMs` (500 ms) is treated as done and the next message is sent.
 
+## Stopping BLE for a low-power mode
+
+An application can stop BLE with a [command to the SysMods](SysMods#commands-sent-to-all-sysmods) (RaftSysMods after 1.30.0):
+
+- `{"cmd":"lowPower","enable":1}` disconnects any central, waits 200 ms for that to be sent, then stops the NimBLE stack. The caller is blocked for that time. The stack's memory is released and `loop()` does nothing until BLE is started again.
+- `{"cmd":"lowPower","enable":0}` starts the stack again with the original settings, and advertising resumes.
+
+The command does nothing if BLE isn't enabled in the SysType. A central sees an ordinary disconnect.
+
+Starting BLE again with `enable` 0 has not been run on hardware yet. Axiom, the first user of this command, leaves its low-power mode by restarting.
+
 ## Named value access
 
 Other SysMods (and the standard BLE services) read live state from `BLEManager` via the [named-value mechanism](SysMods#inter-sysmod-commands-and-named-values). The supported names are:

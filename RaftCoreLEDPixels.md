@@ -74,6 +74,8 @@ Then add a device entry to the SysType:
 
 To add your own patterns or endpoints, subclass `LEDPixelsDevice`. See [Example: an application LED device](#example-an-application-led-device).
 
+`LEDPixelsDevice::getLEDPixels()` gives access to the `LEDPixels` object, so other code can drive a pixel directly, e.g. a low-power indication (RaftCore after 1.65.0). Call it from the task that runs the device, with any patterns on those pixels stopped, or the next pattern update overwrites the pixel.
+
 ## REST API (`led`)
 
 `LEDPixelsDevice` registers one GET endpoint, `led`. Like all Raft REST endpoints it can be called over any channel: HTTP (`http://<ip>/api/led/...`), the serial console, BLE or WebSocket via RICREST, and so on.

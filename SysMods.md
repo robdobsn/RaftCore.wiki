@@ -67,6 +67,15 @@ SysMods can exchange commands and query or set named values without tightly coup
 - [`getNamedString()` / `setNamedString()`](RaftSysModAPI#named-values): get or set string values by name in this SysMod.
 - [`sysModGetNamedValue()` / `sysModGetNamedString()`](RaftSysModAPI#named-values): query named values from other SysMods.
 
+#### Commands sent to all SysMods
+
+`getSysManager()->sendCmdJSON(nullptr, cmdJSON)` sends a command to every SysMod. Two are in use. A SysMod that doesn't handle a command returns `RAFT_INVALID_OPERATION`, and one that treats any command it receives as data should ignore these.
+
+| Command | Sent by | Meaning |
+|-|-|-|
+| `{"cmd":"shutdown","isRestart":0\|1,"reason":"..."}` | [`notifyOfShutdown()`](RaftSysManager#void-notifyofshutdownbool-isrestart--true-const-char-reasonornull--nullptr), so every `systemRestart()` (RaftCore after 1.65.0) | The system is about to restart or power down, e.g. close any open file. `reason` is optional |
+| `{"cmd":"lowPower","enable":1\|0,"reason":"..."}` | The application | Entering (`enable` 1, the default) or leaving (`enable` 0) a low-power mode. [BLEManager](RaftBLEManagerSysMod#stopping-ble-for-a-low-power-mode) and [NetworkManager](RaftNetworkManagerSysMod#starting-wifi-on-demand) handle it (RaftSysMods after 1.30.0); the framework doesn't send it itself |
+
 ### Status change callbacks
 
 SysMods can react to module online/offline transitions.

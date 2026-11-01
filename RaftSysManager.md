@@ -93,6 +93,16 @@ Retrieves the status of a system module in JSON format.
 ### `double getNamedValue(const char* sysModName, const char* valueName, bool& isValid)`
 Get a "named value" (double) from the specified SysMod along with a validity indicator. 
 
+SysManager's own values are read with `sysModName` `nullptr`. Two of them tell a SysMod how long the device has been idle, for an inactivity timeout or a low-power mode (RaftCore after 1.65.0):
+
+| Value | Meaning | Valid |
+|-|-|-|
+| `ApiIdleSecs` | Seconds since the last REST API call through any route (comms channels, HTTP, serial console, command file) | After the first call since boot |
+| `RxIdleSecs` | Seconds since the last inbound message on any comms channel (BLE, WebSocket, serial, ...) | After the first message since boot |
+
+### `void notifyOfShutdown(bool isRestart = true, const char* reasonOrNull = nullptr)`
+Tell connected clients (a `sysevent` report) and all SysMods (the [`shutdown` command](SysMods#commands-sent-to-all-sysmods)) that the system is about to restart or power down. `systemRestart()` calls it. It's on `SysManagerIF` from RaftCore after 1.65.0, so a SysMod or device that handles its own power-down can call it through `getSysManager()`. The SysMods are called directly, on the caller's task, before it returns.
+
 ### `void setModuleLogLevel(const char* pModuleName, const String& logLevel)`
 Set the logging level for a SysMod. Valid logLevel strings:
 | logLevel | Meaning |

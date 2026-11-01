@@ -43,6 +43,8 @@ With `"startMode": "onDemand"` in the `NetMan` settings WiFi isn't started at se
 
 `fullScan` 1 forgets the [fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect) access point for this start and scans all channels for the strongest. The `w`, `wap` and `wc` APIs start WiFi first if it is stopped. (RaftCore versions after 1.64.0, RaftSysMods after 1.29.0)
 
+For a low-power mode, `{"cmd":"lowPower","enable":1}` stops WiFi if it's running, and `{"cmd":"lowPower","enable":0}` starts it again only if that command stopped it, so on-demand WiFi that wasn't running stays off. See [commands sent to all SysMods](SysMods#commands-sent-to-all-sysmods) (RaftSysMods after 1.30.0). Starting it again has not been run on hardware yet.
+
 ---
 
 ## Loop
