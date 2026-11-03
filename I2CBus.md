@@ -203,7 +203,7 @@ The bus can be paused and resumed (e.g. during firmware update). While paused, s
 
 ## Device Address Barring
 
-Individual device addresses can be temporarily *barred* from access for a specified period (in milliseconds). This is used internally after commands that require a device to be left alone while processing (e.g. a soft reset). Barred addresses are skipped by both the scanner and the poller until the bar expires.
+Individual device addresses can be temporarily *barred* from access for a specified period (in milliseconds). This is used internally after commands that require a device to be left alone while processing (e.g. a soft reset). Barred addresses are skipped by both the scanner and the poller until the bar expires. A queued request (e.g. a device action) to a barred address is held, with the requests behind it, until the bar ends (up to 2 s) rather than failed - see [DeviceManager REST API](DeviceManagerRESTAPI) (RaftI2C 1.25.0).
 
 ## NACKed Writes and Bus Resynchronisation
 

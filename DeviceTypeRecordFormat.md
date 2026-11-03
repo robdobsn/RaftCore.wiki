@@ -392,6 +392,11 @@ Each element in the `resp.a` array describes one decoded value from the poll res
 | **Lookup table** | `lut` | object[] | no | Array of `{"r":"range","v":value}` objects mapping values to output values, applied last (after `m`, `s`, `d` and `a`) to the value rounded to an integer. `r` is a value, a list (`"1,2,3"`) or a range (`"0x20-0x30"`); the first row that matches gives the value; a row with `"r":""` is the default for values no row matches (without one, an unmatched value is kept). Applied the same way by raftjs and by the firmware's generated decoder (so in DataLogger, RaftROS and named values) |
 | **Value labels** | `vl` | object | no | Display text for enumerated values, keyed by the decoded value as a string: `{"0":"unknown","1":"OK","2":"low"}`. Display only - the value stays numeric in the data, charts, devbin, RaftROS and the firmware. See [Value and bit labels](#value-and-bit-labels) |
 | **Bit labels** | `bl` | object | no | Display text for flag bits, keyed by bit mask: `{"0x04":"VL","0x10":"HD"}`; a `"0"` entry labels a value of 0, and an empty label ignores its bits. Display only. See [Value and bit labels](#value-and-bit-labels) |
+| **Element labels** | `el` | string[] | no | For an [array attribute](#type-codes): a label for each element, e.g. band centre frequencies `["31.5","63","125"]`. Display only (raftjs) |
+| **Element units** | `eu` | string | no | For an array attribute: the units of the element axis, e.g. `"Hz"` (`u` stays the units of the values). Display only |
+| **Visual type** | `vt` | string | no | The raftjs dashboard visualizer for the attribute, e.g. `"imu"`, `"angle"`, `"thermal"`. See [Visualizer hints](#visualizer-hints) |
+| **Visualizer options** | `vo` | object | no | Options for the `vt` visualizer, e.g. `{"mag":["x","y","z"]}`. See [Visualizer hints](#visualizer-hints) |
+| **Visual group** | `vg` | string | no | Attributes with the same `vg` share a timeline chart in the raftjs dashboard. Without `vg`, a device with more than 6 traces gets a chart per value units |
 
 ### Value and bit labels
 
@@ -408,6 +413,33 @@ Each element in the `resp.a` array describes one decoded value from the poll res
 ```
 
 A MAX17048 status of `0x5c` then shows as `VL VR HD`, and the usual `0x40` (EnVr, the voltage-reset alert enable, a setting) as `-`.
+
+### Visualizer hints
+
+`vt` and `vo` choose and set up a specialised view in the raftjs example dashboard; the firmware passes them through unchanged. Each visualizer scores every attribute (or action) and the highest score wins: a matching `vt` always wins, and some visualizers have a fallback rule, used when no record names them, so older records still get a view. Visualizers that show a whole device (`imu`, `hrm`, `colour`) appear once, on one attribute.
+
+| `vt` | On | Chosen without `vt` when | `vo` keys |
+|-|-|-|-|
+| `spectrum` | attribute | an array attribute with `el` | - |
+| `lightspectrum` | attribute | - | `extraAttrs` |
+| `colour` | attribute | the device has `red`, `green` and `blue` (on `red`) | `green`, `blue`, `clear`, `lux`, `cct` (attribute names) |
+| `thermal` | attribute | an array attribute of a `TCAM` device | `ambientAttr`, `flipX`, `flipY` |
+| `zonegrid` (or `heatmap`) | attribute | an array attribute with a `resolution` such as `"8x8"` | `gridAttr`, `statusAttr`, `validStatus`, `invert`, `flipX`, `flipY` |
+| `diststrip` | attribute | - | `layout`, `noValue`, `maxValue`, `validAttr` |
+| `touchstrip` | attribute | - | `sizeAttr`, `noValue`, `posMax`, `sizeMax`, `numChannels` |
+| `hrm` | attribute | an `HRM` device (on its first attribute) | `redAttr`, `irAttr`, `greenAttr` |
+| `imu` | attribute | the device has `ax`/`ay`/`az`, `gx`/`gy`/`gz` or `mx`/`my`/`mz` (or `x`/`y`/`z` in µT or gauss) | `accel`, `gyro`, `mag`: each three attribute names, for other names |
+| `angle` | attribute | an `ANG` device's attribute in degrees | `magnet`, `tooWeak`, `tooStrong` (attribute names, for magnet status) |
+| `ledgrid` | action | `f` is `LEDPIX` | - |
+| `stacklight` | action | `f` is `STACKLIGHT` | - |
+| `vcpcal` | action | - | - |
+
+```json
+{"n":"angle","t":">H","u":"degrees","vt":"angle",
+ "vo":{"magnet":"magnet","tooWeak":"tooWeak","tooStrong":"tooStrong"}}
+```
+
+(The AS5600 record, shortened.) In the dashboard, an array attribute of more than 10 elements starts collapsed in the value table. The visualizer list is in raftjs `examples/dashboard/src/visualizers/index.ts`; `angle`, `imu` and `thermal` are in raftjs versions after 2.11.0.
 
 ### Type Codes
 
@@ -434,7 +466,7 @@ Type codes follow the Python `struct` module convention:
 
 A single character without `>` or `<` prefix (e.g. `B`, `b`) implies native byte order (single byte types are endianness-agnostic). Multi-character type strings like `"BBBB"` are used in actions to indicate multiple consecutive bytes.
 
-**Array attributes.** A count gives an attribute several consecutive values of the type: a `[N]` suffix (`"<h[64]"`, `"B[9]"`) or a count before the code (`"3H"`) - both together multiply. The decoded struct has an array field of that many elements (e.g. the AMG8833's 64 pixel temperatures, `"t":"<h[64]"`). An array attribute can't have a list of positions (`at`). The [DataLogger](DataLogger#column-layout) logs a CSV column per element, `<name>[i]`. (For `s`, a string, the count is its length in bytes and it is one value.)
+**Array attributes.** A count gives an attribute several consecutive values of the type: a `[N]` suffix (`"<h[64]"`, `"B[9]"`) or a count before the code (`"3H"`) - both together multiply. The decoded struct has an array field of that many elements (e.g. the AMG8833's 64 pixel temperatures, `"t":"<h[64]"`). An array attribute can't have a list of positions (`at`). The [DataLogger](DataLogger#column-layout) logs a CSV column per element, `<name>[i]`. raftjs keeps at most 50,000 values of an array attribute's history (whole samples, and always the latest), so a large array keeps fewer samples than a scalar attribute (raftjs after 2.11.0). (For `s`, a string, the count is its length in bytes and it is one value.)
 
 ### Format Strings
 
@@ -617,6 +649,7 @@ The `actions` array defines commands that can be sent to the device. Each action
 | **LED grid width** | `NX` | number | no | Number of pixels in X dimension (for `LEDPIX` format) |
 | **LED grid height** | `NY` | number | no | Number of pixels in Y dimension (for `LEDPIX` format) |
 | **Concatenate** | `concat` | boolean | no | If `false`, send each pixel individually. If `true`, concatenate all values into one command |
+| **Visual type** | `vt` | string | no | The raftjs dashboard visualizer for the action: `ledgrid`, `stacklight` or `vcpcal`. See [Visualizer hints](#visualizer-hints) |
 
 \* `w` can be omitted for map-only actions where each map entry provides the full write data.
 
