@@ -23,7 +23,7 @@ The build system **automatically merges** several configuration files from the `
 | File | How `Common/` and `<SysType>/` are combined |
 |---|---|
 | `SysTypes.json` | **Shallow merge** at the top-level key level. Top-level keys present in the SysType file replace (do not deep-merge) those from `Common/`. Result: `build/<SysType>/raft/SysTypes.json.merged`. |
-| `sdkconfig.defaults` | **Line-by-line merge** keyed on `CONFIG_*` names. SysType lines override Common values for the same key (and any [sdkconfig fragments](#sdkconfig-fragments) sit between the two); comments and unrelated lines from both files are preserved. Result: `build/<SysType>/raft/sdkconfig.defaults.merged`. |
+| `sdkconfig.defaults` | **Line-by-line merge** keyed on `CONFIG_*` names. SysType lines override Common values for the same key (and any [sdkconfig fragments](#sdkconfig-fragments) sit between the two, and each of Common and the SysType can have a `sdkconfig.<variant>.defaults` for the [build variant](#build-variants)); comments and unrelated lines from both files are preserved. Result: `build/<SysType>/raft/sdkconfig.defaults.merged`. |
 | `DevTypes.json` | **Both files are passed through** to `ProcessDevTypeJsonToC.py`, so device type records can be defined in either folder; `Common/DevTypes.json` is processed first, then `<SysType>/DevTypes.json`. |
 | `features.cmake` | **Not merged** — the SysType file is `include()`-d by CMake, and a SysType `features.cmake` typically calls `include(...)` on the Common file itself before adding overrides. |
 | `partitions.csv` | **Not merged** — the SysType's file is used if present, otherwise the Common one. The chosen file is copied to `build/raft/partitions.csv` so `sdkconfig.defaults` can reference it portably. See [Partitions and Flash Layout](PartitionsAndFlashLayout). |
@@ -200,6 +200,10 @@ set(RAFT_SDKCONFIG_FRAGMENTS wifi-fast-connect deep-sleep-fast-wake)
 ```
 
 `wifi-fast-connect` shortens DHCP on each WiFi connection (use with NetMan [fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect)) and `deep-sleep-fast-wake` shortens the boot after a wake from deep sleep. An entry can also be a path (relative to the project folder) to the project's own fragment. Fragments are applied after `Common/sdkconfig.defaults` and before the SysType's `sdkconfig.defaults`, so the SysType can override them. See [Raft Build Process](RaftBuildProcess#sdkconfig-fragments).
+
+#### Build variants
+
+`raft build` builds the `dev` variant unless `--release` (or `--variant <name>`) is given. For a variant, `Common/sdkconfig.<variant>.defaults` is applied after `Common/sdkconfig.defaults` and `<SysType>/sdkconfig.<variant>.defaults` after the SysType's `sdkconfig.defaults`. Both are optional. For example a SysType can keep its console on USB Serial/JTAG in `sdkconfig.defaults` (what is shipped) and move it to UART0 in `sdkconfig.dev.defaults` for development. See [Raft Build Process](RaftBuildProcess#build-variants). (RaftCore versions after 1.67.0)
 
 ### partitions.csv
 

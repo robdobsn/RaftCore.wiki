@@ -8,7 +8,8 @@ RaftCLI handles the following tasks so you don't have to interact with ESP IDF d
 
 - **SysType resolution** — determines which [SysType](SysTypes) to build (from the `-s` flag, a previously recorded choice, or the first SysType folder found)
 - **Build method selection** — automatically chooses Docker or native ESP IDF, with options to override
-- **ESP IDF version matching** — reads the required ESP IDF version from the project's `Dockerfile` and locates a matching local installation for native builds
+- **ESP IDF version matching** — reads the required ESP IDF version (`ESP_IDF_VERSION` in `features.cmake`, otherwise the project's `Dockerfile`) and locates a matching local installation for native builds
+- **Build variants** — builds the `dev` variant, or `release` with `--release`, which selects the SysType's [`sdkconfig.<variant>.defaults`](RaftBuildProcess#build-variants) files
 - **Build invocation** — calls `idf.py -B build/<SysType> build` with the correct environment
 - **Flash** — uses `esptool` for flashing
 - **Serial Monitor** provides a built-in serial monitor with command history and auto-reconnect
@@ -54,7 +55,30 @@ python3 -m pip install esptool
 | `raft libs <command>` | `raft l` | Local development libraries in `raftdevlibs/`: `status` (default), `fetch`, `pull`, `link`, `unlink`, `remove` |
 | `raft update-project` | | Bring the `CMakeLists.txt` of an app made by an older `raft new` up to date; with `--set <key=value>`, change one of `raft new`'s answers and update the files made from it |
 
-Use `--no-docker` to build with a local ESP IDF instead of Docker. Use `-s <SysType>` to select a specific SysType.
+### Build options
+
+`raft build` and `raft run` take these build options (`raft run` also takes the flash and monitor options):
+
+| Option | Meaning |
+|-|-|
+| `-s, --sys-type <SYS_TYPE>` | SysType to build (otherwise the last one built, or the first in `systypes/`) |
+| `-c, --clean` | Clean the build folder first |
+| `-n, --clean-only` | Clean only (`raft build` only) |
+| `--docker` / `--no-docker` | Build in Docker, or with a local ESP IDF |
+| `-i, --idf-local-build` | Find and use a local ESP IDF of the required version |
+| `-e, --esp-idf-path <PATH>` | ESP IDF folder, or the name of an EIM installation, for a local build (remembered) |
+| `--idf-version <VERSION>` | ESP IDF version to build with (overrides `ESP_IDF_VERSION` in `features.cmake` and the `Dockerfile`) |
+| `--eim-json <FILE>` | The Espressif Installation Manager's `eim_idf.json`, if not in the default location |
+| `--release` | Build the release variant (same as `--variant release`) |
+| `--variant <NAME>` | Build variant (default `dev`): adds `sdkconfig.<NAME>.defaults` from `systypes/Common` and the SysType, if they exist - see [Build variants](RaftBuildProcess#build-variants) |
+
+The build variant isn't remembered: every build is `dev` unless `--release` or `--variant` is given. When the variant differs from the one a SysType was last built as, its build folder is deleted, so the build is a full one. (RaftCLI versions after 1.32.0, RaftCore versions after 1.67.0)
+
+```
+raft build                 # dev
+raft build --release       # release
+raft run --release -p COM4 # build the release variant, flash and monitor
+```
 
 ## Creating an app
 

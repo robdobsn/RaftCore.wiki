@@ -8,7 +8,7 @@ The Raft build system sits on top of the standard [Espressif ESP IDF](https://do
 
 The build proceeds through four major layers:
 
-1. **RaftCLI** — resolves the SysType, chooses the build method (Docker or native ESP IDF) and invokes `idf.py`.
+1. **RaftCLI** — resolves the SysType and the build variant, chooses the build method (Docker or native ESP IDF) and invokes `idf.py`.
 2. **`CMakeLists.txt`** (project root) — downloads and includes `RaftBootstrap.cmake` from a pinned RaftCore release.
 3. **`RaftBootstrap.cmake`** — resolves the SysType folder, reads `features.cmake`, fetches all Raft libraries and includes Phase 2.
 4. **`RaftBootstrapPhase2.cmake`** — merges config files, generates headers, sets up the partition table, builds the WebUI, prepares the file system image and hands control to ESP IDF's own `project.cmake`.
@@ -18,7 +18,7 @@ The build proceeds through four major layers:
         │
         ▼
   ┌───────────────┐
-  │   RaftCLI     │  SysType resolution, Docker / native IDF selection
+  │   RaftCLI     │  SysType and build variant, Docker / native IDF selection
   │   (idf.py -B) │
   └───────┬───────┘
           ▼
@@ -59,32 +59,40 @@ RaftCLI supports two build methods:
 - **Docker** (default) — uses a `Dockerfile` in the project root (typically based on `espressif/idf:<version>`) to run the build inside a container. This requires no local ESP IDF installation.
 - **Native ESP IDF** — uses a locally installed ESP IDF. Activated with `--no-docker`, or automatically when running inside an ESP IDF shell.
 
-RaftCLI reads the required ESP IDF version from the project's `Dockerfile` and, for native builds, searches for a matching installation in standard locations (`~/esp` on Linux/macOS, `C:\Espressif\frameworks` on Windows) or a path supplied with `-e`.
+RaftCLI takes the required ESP IDF version from `--idf-version`, otherwise `ESP_IDF_VERSION` in `features.cmake`, otherwise the project's `Dockerfile` and, for native builds, searches for a matching installation in standard locations (`~/esp` on Linux/macOS, `C:\Espressif\frameworks` on Windows) or a path supplied with `-e`.
+
+### Build variant
+
+`raft build` (and `raft run`) builds the `dev` variant unless `--release` (the `release` variant) or `--variant <name>` is given. The variant selects extra sdkconfig layers - see [Build variants](#build-variants). It isn't remembered between builds. RaftCLI records the variant each SysType was built as in `build/raft.info` and deletes the SysType's build folder when it changes. (RaftCLI versions after 1.32.0)
 
 ### What RaftCLI executes
 
 After resolving the SysType and build method, RaftCLI essentially runs:
 
 ```bash
-idf.py -B build/<SysTypeName> build
+RAFT_ESP_IDF_VERSION=<version> RAFT_BUILD_VARIANT=<variant> idf.py -B build/<SysTypeName> build
 ```
+
+The two environment variables pass the required ESP IDF version (checked against the ESP IDF in use) and the build variant to the CMake stages below. For a Docker build they are passed into the container with `-e`.
 
 ESP IDF's `idf.py` invokes CMake which processes the project's `CMakeLists.txt`, triggering the remaining build stages.
 
 ### Build info persistence
 
-After a successful build, RaftCLI writes a `build/raft.info` JSON file containing:
+After a successful build, RaftCLI writes a `build/raft.info` JSON file containing, for example:
 
 ```json
 {
     "last_built_systype": "MySysType",
     "last_build_method": "docker",
     "last_idf_path_explicit": false,
-    "last_idf_path": null
+    "idf_versions": { "MySysType": "6.1.0" },
+    "local_libs": { "MySysType": "RaftCore" },
+    "build_variants": { "MySysType": "dev" }
 }
 ```
 
-This allows subsequent `raft build` invocations to reuse the same SysType and build method without specifying them again.
+This allows subsequent `raft build` invocations to reuse the same SysType and build method without specifying them again. For each SysType it also records the ESP IDF version, the libraries used from `raftdevlibs` and the build variant, and the build folder is deleted when any of them changes. (The serial port, baud rates and other settings of `raft flash`, `raft run` and `raft monitor` are saved in the same file.)
 
 ---
 
@@ -154,6 +162,7 @@ A typical `features.cmake` sets:
 | `WEB_UI_GEN_FLAGS` | Optional flags for WebUI generation | `"--nogzip"` |
 | `DEV_TYPE_JSON_FILES` | Additional DevType JSON files | Paths to JSON files |
 | `RAFT_SDKCONFIG_FRAGMENTS` | sdkconfig fragments to apply (see [4.1](#41-sdkconfig-merging)) | `wifi-fast-connect deep-sleep-fast-wake` |
+| `RAFT_BUILD_VARIANT` | Build variant for a build not run by the raft tool, e.g. `idf.py` run by hand (the raft tool always passes one) - see [build variants](#build-variants). Default `dev` | `release` |
 
 ### 3.3 Raft library resolution
 
@@ -198,10 +207,12 @@ Phase 2 performs the bulk of the build configuration. Each sub-stage adds custom
 ESP IDF uses `sdkconfig.defaults` files to set default Kconfig values. The Raft build system applies these layers in order, later ones overriding earlier ones by `CONFIG_` key:
 
 1. **Common base**: `systypes/Common/sdkconfig.defaults`
-2. **Fragments** (optional): the sdkconfig fragments listed in `RAFT_SDKCONFIG_FRAGMENTS`, in the order listed
-3. **SysType overrides**: `systypes/<SysType>/sdkconfig.defaults`
+2. **Common build variant** (optional): `systypes/Common/sdkconfig.<variant>.defaults`
+3. **Fragments** (optional): the sdkconfig fragments listed in `RAFT_SDKCONFIG_FRAGMENTS`, in the order listed
+4. **SysType overrides**: `systypes/<SysType>/sdkconfig.defaults`
+5. **SysType build variant** (optional): `systypes/<SysType>/sdkconfig.<variant>.defaults`
 
-Merging is performed by `MergeSysTypeConfigs.py --mode sdkconfig` (with a `--fragment` argument per fragment). The merged result is written to `build/<SysType>/raft/sdkconfig.defaults.merged` and then used to seed the ESP IDF `sdkconfig`.
+Merging is performed by `MergeSysTypeConfigs.py --mode sdkconfig` (with a `--fragment` argument per fragment and `--common-variant` / `--systype-variant` for the build variant's files). The merged result is written to `build/<SysType>/raft/sdkconfig.defaults.merged` and then used to seed the ESP IDF `sdkconfig`.
 
 A custom target (`sdkconfig`) ensures the merged file is regenerated whenever any of the source files changes.
 
@@ -219,6 +230,35 @@ Each entry is the name of a fragment in RaftCore's `sdkconfig-fragments` folder 
 |-|-|
 | `wifi-fast-connect` | Shorter DHCP on each WiFi connection: restores the last lease (`CONFIG_LWIP_DHCP_RESTORE_LAST_IP`) and doesn't ARP-check the offered address (`CONFIG_LWIP_DHCP_DOES_NOT_CHECK_OFFERED_IP`). Use with NetMan `wifiSTAFastReconnect` (see [Fast reconnect](RaftNetworkManagerSettings#fast-reconnect-wifistafastreconnect)) |
 | `deep-sleep-fast-wake` | Shorter boot after a wake from deep sleep: no app image check on a deep-sleep wake (`CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP`, not used with secure boot) and bootloader warnings only (`CONFIG_BOOTLOADER_LOG_LEVEL_WARN`) |
+
+#### Build variants
+
+A build variant selects extra sdkconfig layers so that one SysType can be built, for example, for development (logging on a UART that survives USB being unplugged, more checks) and for release. (RaftCore versions after 1.67.0)
+
+```
+raft build                    # the dev variant (the default)
+raft build --release          # the release variant
+raft build --variant <name>   # any other variant
+```
+
+For variant `<name>`, `systypes/Common/sdkconfig.<name>.defaults` is applied after `Common/sdkconfig.defaults` and `systypes/<SysType>/sdkconfig.<name>.defaults` after the SysType's `sdkconfig.defaults` (see the layers above). Both files are optional, so a project with no variant files builds the same whatever the variant. The usual layout puts what is shipped in `sdkconfig.defaults` and only the development differences in `sdkconfig.dev.defaults`.
+
+When a variant file switches a Kconfig choice, it should turn the earlier choice off explicitly so the merged file sets only one of them, e.g. moving the console from USB Serial/JTAG to UART0:
+
+```
+# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set
+CONFIG_ESP_CONSOLE_UART_CUSTOM=y
+CONFIG_ESP_CONSOLE_UART_CUSTOM_NUM_0=y
+CONFIG_ESP_CONSOLE_UART_TX_GPIO=43
+CONFIG_ESP_CONSOLE_UART_RX_GPIO=44
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=921600
+# CONFIG_ESP_CONSOLE_SECONDARY_NONE is not set
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
+```
+
+(ESP-IDF only uses `CONFIG_ESP_CONSOLE_UART_BAUDRATE` for a custom UART console - with `CONFIG_ESP_CONSOLE_UART_DEFAULT` it is fixed at 115200. GPIO43 / GPIO44 are UART0's pins on the esp32s3.) When the console is on a UART the SerialConsole SysMod sends console output through the UART driver's transmit buffer, so a task writing a log line doesn't wait while it is sent.
+
+The raft tool always passes the variant in the `RAFT_BUILD_VARIANT` environment variable, which takes precedence over `RAFT_BUILD_VARIANT` set in `features.cmake` (that is only used by a build not run by the raft tool). It records it per SysType in `raft.info`, and deletes the SysType's build folder when the variant changes. The variant last built is written to `build/<SysType>/raft/build_variant.txt`; a build folder reconfigured with a different variant by other means (or made before build variants existed) has its `sdkconfig` regenerated.
 
 ### 4.2 SysTypes JSON merging
 
@@ -354,7 +394,8 @@ The per-SysType intermediate artifacts directory (`RAFT_BUILD_ARTIFACTS_FOLDER`)
 
 | File / Folder | Purpose |
 |-|-|
-| `sdkconfig.defaults.merged` | Merged sdkconfig from Common + fragments + SysType |
+| `sdkconfig.defaults.merged` | Merged sdkconfig from Common + fragments + SysType (and the build variant's files) |
+| `build_variant.txt` | The build variant the `sdkconfig` was generated for |
 | `sdkconfig` | Final ESP IDF sdkconfig (copy of merged defaults) |
 | `SysTypes.json.merged` | Merged SysType JSON from Common + SysType |
 | `SysTypeInfoRecs.h` | Generated C++ header with SysType JSON as string literals |
