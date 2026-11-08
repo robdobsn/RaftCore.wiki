@@ -12,7 +12,7 @@ RaftCLI handles the following tasks so you don't have to interact with ESP IDF d
 - **Build variants** — builds the `dev` variant, or `release` with `--release`, which selects the SysType's [`sdkconfig.<variant>.defaults`](RaftBuildProcess#build-variants) files
 - **Build invocation** — calls `idf.py -B build/<SysType> build` with the correct environment
 - **Flash** — uses `esptool` for flashing
-- **Serial Monitor** provides a built-in serial monitor with command history and auto-reconnect
+- **Serial Monitor** provides a built-in serial monitor with command history and auto-reconnect, and on a UART chooses and checks the baud rate - see [Serial monitor](#serial-monitor)
 - **Remote Logging** provides logging and command handling over an IP (WiFi, etc) link directly to the terminal
 - **OTA update** — sends firmware to a device over WiFi/Ethernet
 - **Files on a device** — lists, downloads, uploads and mirrors files (including the app's FSImage) on a running device, over HTTP, WebSocket, USB serial or BLE - see [Devices](#devices)
@@ -79,6 +79,27 @@ raft build                 # dev
 raft build --release       # release
 raft run --release -p COM4 # build the release variant, flash and monitor
 ```
+
+## Serial monitor
+
+`raft monitor` (and `raft run` after flashing) shows what the device sends and sends lines typed at the prompt; ESC exits. `-p` picks the port (otherwise the most likely one), `-l` logs to `./logs`, `-r` turns off reconnection, `--agent-stream` writes to stdout without the terminal UI (status messages on stderr).
+
+### Baud rate
+
+The baud rate only matters on a real UART - a USB-UART adapter (CP210x, FTDI, CH340 ...) or a serial port which isn't USB. The ESP32's own USB port (USB Serial/JTAG or USB CDC, USB vendor ID `303a`) ignores it. (RaftCLI versions after 1.32.0)
+
+- **`-b` given:** that rate is used and never changed.
+- **Otherwise, on a UART,** the monitor starts at the first of:
+  1. the console rate of the SysType's built firmware (`CONFIG_ESP_CONSOLE_UART_BAUDRATE` in `build/<SysType>/raft/sdkconfig`, when the console is on a UART)
+  2. the rate last found working on this adapter
+  3. the `-b` given last time (`raft.info`)
+  4. 115200
+
+  If the output stays unreadable for over half a second (no log lines, and the byte patterns a UART gives at the wrong rate) it tries other rates (115200, 921600, 460800, 230400, 1000000, 2000000) until log text is readable, showing each change in the output, e.g. `[raft monitor: output unreadable at 115200 - trying 921600 baud]`. Once text has been read only 3 seconds of unreadable output changes the rate again, so binary data and the boot ROM's 115200 output after a reset don't.
+
+The rate found is remembered per adapter (by its USB IDs and serial number) in `monitor_bauds.json` in the user's config folder (`~/.config/raft`, `%APPDATA%\raft` on Windows), so the same adapter starts at the right rate in any project. Under WSL the Windows `raft.exe` chooses the rate, since only it can identify the adapter.
+
+A device with a [development build variant](RaftBuildProcess#build-variants) whose console is on UART0 at 921600 (e.g. so logs survive USB being unplugged) is therefore monitored on a USB-UART adapter with just `raft monitor -p <port>`.
 
 ## Creating an app
 
@@ -179,6 +200,6 @@ See [Local Raft Development Libraries](LocalRaftLibraries) and the [Library Deve
 
 ## Persistent settings
 
-Several options are remembered between invocations — `-p` serial port, `-b` monitor baud, `-f` flash baud, `-v` vendor ID, and `--no-fs`/`--fs` — saved to `build/raft.info` after a successful run. Specify the option again to override the saved value.
+Several options are remembered between invocations — `-p` serial port, `-b` monitor baud, `-f` flash baud, `-v` vendor ID, and `--no-fs`/`--fs` — saved to `build/raft.info` after a successful run. Specify the option again to override the saved value. A saved `-b` is only the starting point of a later monitor session that doesn't give `-b` (see [Baud rate](#baud-rate)). For each SysType the ESP IDF version, the libraries used from `raftdevlibs` and the [build variant](#build-options) are recorded too, and the build folder is recreated when any of them changes. The monitor's per-adapter baud rates are kept in the user's config folder instead, as an adapter belongs to the bench rather than a project.
 
 Full documentation including all command options [is available in the RaftCLI README](https://github.com/robdobsn/RaftCLI#raft-cli-command-line-interface).
