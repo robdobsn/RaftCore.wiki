@@ -70,7 +70,11 @@ The target device can be identified three ways:
 - **By device type index** — `DeviceTypeIndexType`.
 - **By device type key** — e.g. `"LSM6DS3"`.
 
-Registration is **deferred**: it is safe to call during `setup()` before the device has been identified — the request is stored and wired up when a matching device comes online (see the bus element status handling). The `const char*` overload accepts *either* a device-id string or a device type key (it first tries to resolve the string as a `bus_addr` identifier, then as a device name, then as a device type key), so callers targeting a specific bus address and callers targeting a type both work.
+Registration works at any time: during `setup()` before the device has been identified (it takes effect when a matching device comes online), or later while the device is online (it takes effect at once).
+
+**Any number of subscribers can share a device.** DeviceManager owns each bus device's single data callback and delivers each sample to every matching subscription (each with its own `minTimeBetweenReportsMs`). Always subscribe through DeviceManager: registering a callback directly on the bus (`RaftBusDevicesIF::registerForDeviceData`) replaces DeviceManager's, so every other subscriber loses the device's data (RaftCore logs `data callback ... replaced by another subscriber`).
+
+Pass a `pCallbackInfo` that identifies the subscriber (e.g. `this`) and unsubscribe with the same target, the same `pCallbackInfo` and `unregister = true`; that removes only that subscriber's subscriptions. It returns only once no call to the subscriber is in progress on another task. Each registration adds a subscription (there is no de-duplication), so register once. The `const char*` overload accepts *either* a device-id string or a device type key (it first tries to resolve the string as a `bus_addr` identifier, then as a device name, then as a device type key), so callers targeting a specific bus address and callers targeting a type both work.
 
 ```cpp
 // e.g. from a SysMod setup(), register for the accelerometer at I2CA 0x15
@@ -95,6 +99,21 @@ Every DeviceManager REST endpoint has a C++ equivalent, for SysMods that manage 
 | bus `getBusDevicesIF()->setDevicePollingEnabled(address, enabled)` | `devman/devenable` | The REST endpoint also keeps the setting while the device is offline |
 | bus `getBusDevicesIF()->getIdentInfoJson(address)` | `devman/identinfo` | |
 | bus `getBusDevicesIF()->getIdentState(address, state, attempts)` | - | The state (`BusIdentState`) and the consecutive attempts with that outcome, without building JSON: cheap enough to call for every device several times a second (e.g. status LEDs). False if the bus doesn't support it (RaftCore 1.62.0, RaftI2C 1.24.0) |
+
+### Sending device actions
+
+`sendDeviceAction(deviceIdOrName, actionName, values, barMs, pErrorMsg, pNumWrites)` sends an action from the device's type record by name - the C++ equivalent of [`devman/action`](DeviceManagerRESTAPI), with the same encoding as raftjs, so a SysMod, an on-device script (RaftMicroPy `device.action()`) and a remote client drive a device alike:
+
+```cpp
+String err;
+if (pDevMan->sendDeviceAction("synth", "noteOn", {"60"}, 0, &err) != RAFT_OK)
+    LOG_W(MODULE_PREFIX, "noteOn failed: %s", err.c_str());
+```
+
+- `deviceIdOrName`: a device ID (`"1_37"`, `"0_0"`), a static device name or a name from the device name map.
+- `values`: numbers as text, or the key of a map action.
+- A bus device gets the action's writes as one batch, and is barred for `barMs` after the last one; a directly-connected (static) device gets each write through `sendCmdBinary()`.
+- Call it on the main task (e.g. from a SysMod `loop()`); queue requests from other tasks. Errors are named as for `devman/action` (`failNoSuchAction`, `failBadValue`, ...). (RaftCore versions after 1.67.0)
 
 A change to the device type records themselves (added, replaced or removed records) is applied by a restart: edit the type file, call `markTypeFileChanged()`, and restart when convenient. A type's policy can be changed at once.
 

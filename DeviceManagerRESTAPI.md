@@ -947,5 +947,6 @@ Diagnostics for each bus: poll and scan statistics are reported here (there are 
 | `activity` | The bus task over the last window: passes, busy time and its split (`us`: scan, poll, requests, multiplexer IO), probes and poll steps |
 | `pollTiming` | By address: configured and measured poll interval (mean, min, max, 95th percentile error, histogram), missed polls, rate and bus time per poll |
 | `identTiming` | By address: when it was first seen, came online and was identified (ms since startup), attempts and identification state. From RaftI2C after 1.25.0 also `pollFails` (failed polls, not counting polls skipped because the address was barred), `pollNacks` (those NACKed), `reverifies` (re-verifications after a poll failure), `reverifyNacks` (re-verifications whose detection was NACKed) and `reverifyMismatches` (those that ended as a mismatch) |
+| `wakeNack` | From RaftI2C after 1.25.0, when a record has [`wakeNack`](DeviceTypeRecordFormat): `addrs` (the addresses retried after a NACK), `retries` and `recovered` (retries that succeeded) |
 | `scan` | Scan mode, priority list sizes, background addresses, scan share in use, probe counts, multiplexer slots (`slots`, `slotsKnown`, `slotsChanged`, `slotCycle`) and multiplexer checks and rescans - see [I2C Device Scanning](I2CDeviceScanning) |
 
