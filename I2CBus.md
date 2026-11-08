@@ -212,7 +212,7 @@ A write with data bytes queued after the address (e.g. `devman/cmdraw` with `hex
 
 In RaftI2C versions after 1.20.1 (with the Raft I2C central, `I2C_USE_RAFT_I2C`):
 
-- An access which fails without executing all of its commands is followed at once by an address-only probe of the same address. This completes a START...STOP sequence on the bus, and its result is ignored.
+- An access which fails without executing all of its commands is followed at once by an address-only probe of the same address. This completes a START...STOP sequence on the bus, and its result is ignored. It comes from the I2C central itself, so a record's [`probeByRead`](DeviceTypeRecordFormat) doesn't change it into a read.
 - A NACK which ends in a software time-out is reported as `BUS_ACK_ERROR` rather than `BUS_SW_TIME_OUT`.
 
 The ESP-IDF I2C central (`I2C_USE_ESP_IDF`) has not been checked for the same behaviour.

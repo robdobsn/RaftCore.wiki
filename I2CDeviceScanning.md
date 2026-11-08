@@ -202,7 +202,7 @@ For each address to be scanned:
    - Skip if it's a defined IO expander
    - Skip if address is currently being polled
 3. **Enable Multiplexer Slot**: If scanning a slot, enable the appropriate multiplexer configuration
-4. **Perform Scan**: Send I2C transaction to test device presence
+4. **Perform Scan**: Send an address-only I2C transaction (address and STOP, no data) to test device presence. At the addresses of a record with [`probeByRead`](DeviceTypeRecordFormat), for a device that mishandles one (e.g. the MCP9600/MCP9601), a 1-byte read is sent instead (RaftI2C versions after 1.25.0)
 5. **Handle Result**:
    - **Device responds**: Mark online, trigger device identification
    - **No response**: Mark offline or not present
