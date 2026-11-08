@@ -199,6 +199,8 @@ If the device has no type record (e.g. some statically-instantiated devices), `d
 **Description**:  
 Sends a raw command to a device on a specified bus. Can write bytes and/or read bytes back. The device can be identified either by a canonical `deviceid` string or by separate `bus` and `addr` parameters — both options are supported.
 
+A directly-connected (static) device - bus `0`, addressed by its index (e.g. `deviceid=0_0`, or `bus=0&addr=0`) - takes the writes too: each write (`hexWr`, or each of `hexWrs`) is passed to the device's `sendCmdBinary()` (format code 0), so device type record actions work for static devices as for bus devices (raftjs sends actions this way). A read isn't supported for a static device (RaftCore after 1.67.0; earlier versions fail with `failDeviceNotOnBus`).
+
 **Method**: `GET`
 
 ### URL Parameters:
@@ -212,6 +214,7 @@ Sends a raw command to a device on a specified bus. Can write bytes and/or read 
 | `hexWrs` | string | No | Several writes sent as a batch, comma separated (e.g. `a950,7008,7483,a940`): one after the other with nothing else on the bus between them - no poll of this or any other device - so an action of several writes can't have a poll in the middle (one that selects a register bank, writes, and selects the normal bank again, say). Up to 32. Used in place of `hexWr`; a read (`numToRd`) follows the last write. From RaftCore 1.65.0 and RaftI2C 1.25.0 |
 | `numToRd` | int | No | Number of bytes to read back from the device. When non-zero the response is sent when the read completes and contains the data as `rdData`. |
 | `timeoutMs` | int | No | How long to allow for the bus transaction (default 1000 ms, maximum 60000 ms). See the note on deferred responses below. |
+| `barMs` | int | No | Bar access to the device for this long (ms, up to 60000) after the (last) write: for a command after which the device doesn't answer for a while, such as a reset or a save to non-volatile memory. Meanwhile its polls are skipped (not counted as failures, so it doesn't go offline or get re-verified), the scanner leaves it alone and requests queued for it are held (RaftCore after 1.67.0) |
 | `msgKey` | string | No | Optional key for response correlation. |
 
 ### Example Requests:
@@ -245,7 +248,9 @@ A request to a device whose access is barred for the moment - during a pause in 
 - `failBusMissing`: Neither `deviceid` nor `bus` parameter provided.
 - `failMissingAddr`: Neither `deviceid` nor `addr` parameter provided.
 - `failBusNotFound`: The specified bus was not found.
-- `failDeviceNotOnBus`: The device is not on a bus (e.g. a directly-connected device).
+- `failDeviceNotOnBus`: The device is not on a bus and isn't a directly-connected device (RaftCore 1.67.0 and earlier: any directly-connected device).
+- `failReadNotSupported`: `numToRd` for a directly-connected device.
+- `failBadHexWr`: A write to a directly-connected device is empty or not whole hex bytes.
 - `failBusQueueFull`: The bus request queue is full.
 - `failBadHexWrs`: A `hexWrs` write is empty or not whole hex bytes, or there are more than 32.
 - `BUS_ACK_ERROR`, `BUS_SW_TIME_OUT`, ...: The bus transaction failed (e.g. no device acknowledged at the address).
@@ -920,6 +925,6 @@ Diagnostics for each bus: poll and scan statistics are reported here (there are 
 | `pollLoadPct` | Share of bus time the configured polls need |
 | `activity` | The bus task over the last window: passes, busy time and its split (`us`: scan, poll, requests, multiplexer IO), probes and poll steps |
 | `pollTiming` | By address: configured and measured poll interval (mean, min, max, 95th percentile error, histogram), missed polls, rate and bus time per poll |
-| `identTiming` | By address: when it was first seen, came online and was identified (ms since startup), attempts and identification state |
+| `identTiming` | By address: when it was first seen, came online and was identified (ms since startup), attempts and identification state. From RaftI2C after 1.25.0 also `pollFails` (failed polls, not counting polls skipped because the address was barred), `pollNacks` (those NACKed), `reverifies` (re-verifications after a poll failure), `reverifyNacks` (re-verifications whose detection was NACKed) and `reverifyMismatches` (those that ended as a mismatch) |
 | `scan` | Scan mode, priority list sizes, background addresses, scan share in use, probe counts, multiplexer slots (`slots`, `slotsKnown`, `slotsChanged`, `slotCycle`) and multiplexer checks and rescans - see [I2C Device Scanning](I2CDeviceScanning) |
 
