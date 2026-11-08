@@ -274,6 +274,27 @@ Transports which cannot defer a response (e.g. MQTT) fall back to the earlier be
 (capped at 20 ms, and can return `readTimeout`) and a write returns `ok` once it is queued. The `sysmoddebug/RestAPI` endpoint returns counters for deferred responses
 (`pend` pending, `def` deferred, `cmpl` completed, `tout` timed out, `unk` late completions).
 
+### Sending an action by name: `/devman/action`
+
+`cmdraw` sends bytes the client has encoded. **`devman/action`** sends an action of the device's type record by name, encoded on the device - exactly as raftjs encodes it (shared test vectors: RaftCore `scripts/tests/action_encode_vectors.json`). It is for clients that don't encode actions themselves (scripts, Scratch-style tools, Python), and is the same path firmware code uses (`DeviceManager::sendDeviceAction()`) (RaftCore after 1.67.0).
+
+| Parameter | Description |
+|-|-|
+| `deviceid` | Device ID, e.g. `1_37` (bus device) or `0_0` (directly-connected device) |
+| `device` | Or a name: a directly-connected device's configured name, or a name from the device name map ([`devman/setname`](#8-devmansetname)) |
+| `bus` + `addr` | Or bus and address, as for `cmdraw` |
+| `action` | The action's name (`n`) |
+| `v` | The value(s), comma separated: a map key for an action with a `map` (e.g. `flute`), otherwise numbers. None for an action without a value |
+| `barMs` | Bar access to a bus device for this long after the (last) write, as for `cmdraw` |
+
+```
+/devman/action?device=synth&action=noteOn&v=60
+/devman/action?device=synth&action=instrument&v=flute
+/devman/action?deviceid=1_37&action=rebaseline&barMs=300
+```
+
+Response: `{"rslt":"ok","numWr":1}` (`numWr`: writes sent - a map entry with `&` gives several), or an error: `failDeviceNotFound`, `failBusNotFound`, `failDeviceTypeNotFound`, `failNoActions`, `failNoSuchAction`, `failNoMapEntry` (not a key of the action's map), `failBadValue` (not a number, or too few values for `t`), `failBadType`, `failBadHex`, `failBadCrc`, `failActionMissing`, `failBusQueueFull`, or the device's error. A bus device's writes are queued as a batch (nothing else on the bus between them; `ok` once queued); a directly-connected device gets each write through `sendCmdBinary()`. A `_conf.rate` map entry's polling settings (`i`, `s`) aren't applied here - use [`devman/devconfig`](#5-devmandevconfig) `sampleRateHz`.
+
 ## 3. `/devman/cmdjson`
 
 **Description**:  
