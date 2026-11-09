@@ -48,7 +48,7 @@ A `Devices` entry that omits the `class` field is treated as a **bus-tagging ent
 
 ## Status, events, and named values
 
-- **Named values**: `getNamedValue()` and `getNamedString()` use the form `DeviceName.paramName` to query values on a specific device; `setNamedValue()` and `setNamedString()` route writes the same way.
+- **Named values**: `getNamedValue()` and `getNamedString()` use the form `DeviceName.paramName` to query values on a specific device; `setNamedValue()` and `setNamedString()` route writes the same way. For a bus device the value comes from the newest record of its latest poll (a FIFO poll can hold several), and an array attribute's element is named with an index, e.g. `Strip.diff[3]` (RaftCore 1.68.0 and later).
 - **JSON command routing**: `receiveCmdJSON()` expects a JSON body with a `device` field and forwards the command to that device.
 - **Device events**: Device status/event callbacks are registered and forwarded to SysManager as `sysevent` messages.
 - **Device status changes**: `registerForDeviceStatusChange()` listeners get a `BusAddrStatus` for each bus device that comes online, goes offline or changes identity - see [identity changes](I2CDeviceIdentificationAndPolling#when-detection-runs) (`identEvent`: `Identified`, `TypeChanged`, `Lost`). Subscriptions made with `registerForDeviceData()` by device ID last through re-identification and absences, so a consumer should subscribe through DeviceManager rather than on the bus.
@@ -80,10 +80,35 @@ Pass a `pCallbackInfo` that identifies the subscriber (e.g. `this`) and unsubscr
 // e.g. from a SysMod setup(), register for the accelerometer at I2CA 0x15
 getSysManager()->getDeviceManager()->registerForDeviceData("I2CA_0x15@0",
     [this](uint32_t devTypeIdx, std::vector<uint8_t> data, const void* /*cbInfo*/) {
-        // decode `data` using devTypeIdx and use the values
+        // decode `data` using devTypeIdx and use the values (see below)
     },
     50 /* min ms between reports */);
 ```
+
+### Decoding the data
+
+`data` is one poll result at its **actual length**: a timestamp followed by the bytes read. A poll with a variable read length (a FIFO read, `r{...}` in the record's poll info) is shorter than the record's full size, `resp.b` plus the timestamp. The decoders read whole records of that size, so passed straight to the record's `pollResultDecodeFn` such a poll decodes to nothing. One poll can also hold several records (an IMU's FIFO read gives several samples).
+
+Decode through `DeviceTypeRecords` instead, which pads a short poll with zeros (as the bus's own poll store does), and read values with the field descriptions' `getValue()` (RaftCore 1.68.0 and later). DeviceManager's named values, RaftI2C, RaftMicroPy and RaftROS all use these, so every consumer gets the same values:
+
+```cpp
+// Every record the poll holds (structBuf holds up to maxRecs records of the record type's pollStructSize)
+uint32_t n = deviceTypeRecords.decodePollData(devTypeIdx, data.data(), data.size(), structBuf, structBufSize,
+                maxRecs, decodeState);
+
+// Or only the newest record, with the number of records the poll held
+uint32_t n = deviceTypeRecords.decodeNewestPollRecord(devTypeIdx, data.data(), data.size(), record, recordSize,
+                decodeState);
+
+// A field's value (element e of an array attribute), with what is still to be scaled applied
+const DeviceTypeRecord* pRec = deviceTypeRecords.getRecord(devTypeIdx);
+double value = 0;
+pRec->pollFieldDescs[f].getValue(record, pRec->pollStructSize, e, value);
+```
+
+- **Decode state:** keep a `RaftBusDeviceDecodeState` per device between calls; it tracks timestamp wrap-around.
+- **On the bus task:** a subscriber's callback runs on the bus task, whose stack is small. `decodeNewestPollRecord` allocates working space for the records unless it is given some: the static overload takes the decode function, sizes and a buffer kept by the subscriber (as RaftROS's AutoPub does).
+- **Field descriptions:** `elemCount()` is the number of elements (1 for a scalar), and `isIntegral()` says whether the value is a whole number (an integer field with nothing to scale).
 
 ## Managing device types and devices at runtime
 
