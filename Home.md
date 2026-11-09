@@ -17,6 +17,12 @@ Raft currently targets the ESP32 family (ESP32, ESP32-S3, ESP32-C3, ESP32-C6) on
 
 ---
 
+## Common Tasks
+
+Short, task-focused guides that link to the reference pages for detail:
+
+- [Changing Which Devices Your Firmware Supports](ChangingDeviceTypeSupport) — add, remove or adjust the I2C sensors and other device types a build recognises, or add them to a device without rebuilding
+
 ## 1. Getting Started
 
 - [Quick Start](QuickStart) — scaffold and build your first Raft app with [Raft CLI](RaftCLI)

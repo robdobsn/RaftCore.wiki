@@ -1,5 +1,8 @@
 **[Home](Home)**
 
+**Common Tasks**
+- [Change Which Devices Are Supported](ChangingDeviceTypeSupport)
+
 **Getting Started**
 - [Quick Start](QuickStart)
 - [Architecture at a Glance](RaftArchitecture)
@@ -60,6 +63,7 @@
 - [Device Manager REST API](DeviceManagerRESTAPI)
 - [Device Factory & Classes](DeviceFactoryAndClasses)
 - [Device Type Records](DeviceTypeRecordFormat)
+- [Selecting Device Types](DeviceTypeSources)
 - [Adding an I2C Device Type](AddingAnI2CDeviceType)
 - [Device Data Publishing](DeviceDataPublishing)
 - [Data Logger](DataLogger)

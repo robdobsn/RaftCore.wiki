@@ -4,6 +4,8 @@ Device type records are kept **one file per record**: RaftCore's are in [`devtyp
 
 A project chooses the records compiled into its firmware with a `DeviceTypeSources.json` file in its SysType folders.
 
+For a short, task-by-task guide, see [Changing Which Devices Your Firmware Supports](ChangingDeviceTypeSupport). RaftCore's [`devtypes/breakouts/`](https://github.com/robdobsn/RaftCore/tree/main/devtypes/breakouts) lists the breakout boards (STEMMA QT, Qwiic, Grove and similar) that carry these chips, the record that supports each, and the tests done on them.
+
 ## Existing projects
 
 Nothing changes for a project without a `DeviceTypeSources.json`:
