@@ -180,6 +180,6 @@ Used to attach a friendly `name` and/or `role` to a device that is dynamically d
 ]
 ```
 
-> The `role` and `name` mappings configured here can also be changed at runtime through the [`/devman/setname`](DeviceManagerRESTAPI#8-devmansetname) and [`/devman/setrole`](DeviceManagerRESTAPI#9-devmansetrole) REST endpoints (in-memory only — runtime changes are not persisted).
+> The `role` and `name` mappings configured here can also be changed at runtime through the [`/devman/setname`](DeviceManagerRESTAPI#8-devmansetname) and [`/devman/setrole`](DeviceManagerRESTAPI#9-devmansetrole) REST endpoints. Runtime changes last until the next restart unless `save=1` is passed, in which case they are written to the [saved device settings](#saved-device-settings) file and applied again after a restart.
 
 

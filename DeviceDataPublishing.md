@@ -287,46 +287,48 @@ Additional fields may appear depending on device type (e.g. decoded sensor value
 
 ### Data Encoding in the `x` Field
 
-The `x` field contains hex-encoded binary data that includes:
+The `x` field contains hex-encoded binary data made up of one or more **poll results**. Each poll result is:
 
-1. **Timestamp** (variable length): Microsecond timestamp for the data
-2. **Attribute Data** (variable length): Sensor readings and device values encoded according to the device type schema
+1. **Timestamp** (2 bytes, big-endian): the time of the poll in units of 100 µs (`DevicePollingInfo::POLL_RESULT_RESOLUTION_US`), taken from the low 16 bits so it wraps every 6.5536 s
+2. **Poll data** (`resp.b` bytes): the bytes read by the poll commands, decoded according to the device type schema
 
 The data structure is:
 ```
-[timestamp bytes][[attribute 0 bytes][attribute 1 bytes]...[attribute N bytes]...[attribute 0 bytes][attribute 1 bytes]...[attribute N bytes]]
+[ts hi][ts lo][poll data: resp.b bytes]  [ts hi][ts lo][poll data: resp.b bytes]  ...
 ```
 
 #### Timestamp Encoding
 
-The timestamp is encoded at the start of the `x` data using a variable-length format (details of extraction are in `extractTimestampAndAdvanceIdx`). This timestamp represents when the device data was captured in microseconds.
+The timestamp is written by the bus driver as `setBEUInt16(timeUs / 100)` and read back by decoders (`DeviceTypeRuntimeDecoder`, raftjs `extractTimestampAndAdvanceIdx`) as `getBEUInt16 × 100` µs. Because it wraps every 6.5536 s, a decoder keeps per-device state and adds `65536 × 100` µs to its offset whenever a timestamp is lower than the previous one (raftjs treats a drop of more than 10 ms as a wrap). The `t` field (milliseconds) can be used to anchor the unwrapped time to device time.
 
 #### Attribute Data Encoding
 
-After the timestamp, the remaining bytes contain attribute values encoded according to the device's poll response schema. The encoding depends on the device type definition which can be retrieved using the `/devman/typeinfo` API endpoint (see [DeviceManager API](DeviceManager#1-devmantypeinfo)).
+After the timestamp come the poll data bytes, decoded according to the device's poll response schema (`devInfoJson.resp`), which can be retrieved using the `/devman/typeinfo` API endpoint (see [DeviceManager REST API](DeviceManagerRESTAPI#1-devmantypeinfo)).
 
-Each attribute is encoded according to its type specification in the schema:
-- Integer types: Encoded as signed or unsigned integers in little-endian format
-- Float types: May use fixed-point or floating-point encoding
-- The total size is specified by the `b` field in the poll response metadata
+Each attribute is decoded according to its specification in the schema (see [Device Type Record Format](DeviceTypeRecordFormat)):
+- The `t` field is a Python `struct`-style type code which gives the size, signedness and byte order (`<` little-endian, `>` big-endian; e.g. `>h`, `<H`, `B`)
+- Masks, shifts, sign handling, divisor (`d`), addend (`a`) and lookup tables are then applied
+- Devices with a custom decoder (`resp.c`) are decoded by that code instead, which may produce several samples from one poll result
+- The poll data size is given by the `b` field in the poll response metadata (excluding the 2 timestamp bytes)
 
 **Example:**
-For a device type with attributes `gx`, `gy`, `gz`, `ax`, `ay`, `az`:
-- `x`: `"fb2305e0"` would decode to:
-  - Timestamp: (first few bytes)
-  - Attribute values: (remaining bytes according to schema)
+For a magnetic rotation sensor with a single 2-byte angle attribute (`resp.b` = 2):
+- `x`: `"439b05e0"` decodes to:
+  - Timestamp: `0x439b` = 17307 × 100 µs = 1730.7 ms (modulo the 6.5536 s wrap)
+  - Attribute values: `0x05e0` decoded according to the angle attribute's schema
 
 To decode the data:
-1. Extract the timestamp from the beginning
-2. Use the device type schema (from `/devman/typeinfo`) to parse remaining bytes
-3. Each attribute's bytes are decoded according to its type (`t` field) and divisor (`d` field)
+1. Extract the 2-byte big-endian timestamp from the beginning
+2. Use the device type schema (from `/devman/typeinfo`) to parse the following `resp.b` bytes
+3. Each attribute's bytes are decoded according to its type (`t` field) and transform fields (`d`, `a`, etc.)
 
 ### Multiple Data Points
 
-A single `x` field may contain multiple data points (time-series samples). When multiple points are present:
-- Each data point includes the same set of attributes
-- Time between points is specified by the `us` field in the poll response metadata (default: 1000 microseconds)
-- Timestamps increment by `us` microseconds for each subsequent data point
+A single `x` field may contain multiple poll results when the device buffers more than one result between publishes (`pollInfo.s` / `numSamples`). The poll results are concatenated in **fixed-size slots of `resp.b + 2` bytes** (the size of the firmware's poll result ring buffer slots), so they are split by that stride:
+- Each poll result has its own timestamp
+- A variable-length poll (e.g. a FIFO read with `r{...}`) that read fewer bytes than `resp.b` is zero-filled to the full slot size; its actual length is not available in devjson (devbin carries it as the per-sample length, so devbin is preferred for such devices)
+
+Separately, a single poll result can contain multiple **samples** when the device type has a custom decoder that emits them (e.g. a FIFO read decoded with `next;`). In that case the time between samples is given by the `us` field in the poll response metadata (default: 1000 microseconds) - see [Inter-Sample Time](DeviceTypeRecordFormat#inter-sample-time-us).
 
 ### Bus Status Information
 
@@ -427,9 +429,9 @@ To decode a devjson message:
 
 8. **Decode Data Field**:
    - Convert hex string in `x` field to byte array
-   - Extract timestamp from the beginning (variable-length microsecond encoding)
-   - Parse attribute values according to the schema
-   - Handle multiple data points if present
+   - Split it into poll results of `resp.b + 2` bytes
+   - From each poll result, extract the 2-byte big-endian timestamp (100 µs units, wrapping) from the beginning
+   - Parse attribute values from the remaining `resp.b` bytes according to the schema
 
 9. **Apply Scaling**: Apply any divisors or units from the schema to get final values
 
@@ -447,7 +449,7 @@ The response includes:
 - Data encoding format
 - Poll response structure
 
-See [DeviceManager API](DeviceManager#1-devmantypeinfo) for details on the type information structure.
+See [DeviceManager REST API](DeviceManagerRESTAPI#1-devmantypeinfo) for details on the type information structure.
 
 ## DevBIN Message Format
 
@@ -599,12 +601,12 @@ This carries the same information as the equivalent devjson message:
 
 ### Poll Data Encoding
 
-The `pollData` bytes in each record follow the **exact same format** as the hex-encoded `x` field in devjson:
+Each `sampleData` in a record holds one poll result in the **same format** as a poll result in the hex-encoded `x` field in devjson:
 
-1. **Timestamp** (variable length): Microsecond timestamp for the data
-2. **Attribute Values** (variable length): Sensor readings encoded per device schema
+1. **Timestamp** (2 bytes, big-endian): time of the poll in 100 µs units, wrapping every 6.5536 s
+2. **Attribute Values** (up to `resp.b` bytes): sensor readings encoded per device schema
 
-The only difference is that in devbin, this data is already in binary form, whereas in devjson it is hex-encoded as a string.
+The differences are that in devbin this data is already in binary form (in devjson it is hex-encoded as a string), and that each sample carries its own length, so a variable-length poll result is not padded.
 
 **Example:**
 - DevJSON: `"x": "439b05e0"` (hex string)
