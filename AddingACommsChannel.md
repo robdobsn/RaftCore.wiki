@@ -153,6 +153,8 @@ See [Comms Channels](CommsChannels#commschannelsettings) for the field meanings.
 
 - **Calling `registerChannel()` from `setup()` instead of `addCommsChannels()`.** `addCommsChannels()` is called after every SysMod has finished `setup()`, so all codecs are guaranteed to be registered.
 - **Forgetting to set `noConn` correctly.** The manager uses `noConn` to decide whether to drop a publish vs. retry — set it to `true` only when you genuinely have no peer.
+- **Always returning `true` from the ready-to-send callback.** Return `false` while the transport can't take another message (its transmit buffer or queue is full, or the last message is still going out). The manager then keeps messages in the channel's queue, and a file download sends its next block only when the last has gone. A transport that takes a message it can't send loses it, and nothing above knows.
+- **An `outboundBlockLen` the transport can't deliver.** It is the largest file block a download uses on the channel, in file bytes: allow for what the channel's encoding adds (HDLC can double a byte, OverAscii double it again).
 - **Returning `false` from `sendMsg`.** That tells the manager the message wasn't sent and may trigger backoff. Only return `false` for a hard failure.
 
 ## Related

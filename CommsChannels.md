@@ -45,9 +45,14 @@ void inboundHandleMsgVec(uint32_t channelID, const SpiramAwareUint8Vector& msg);
 
 bool outboundCanAccept(uint32_t channelID, CommsMsgTypeCode msgType, bool& noConn);
 CommsCoreRetCode outboundHandleMsg(CommsChannelMsg& msg);
+uint32_t outboundQueuedCount(uint32_t channelID);   // messages waiting in the channel's queue
 
 int32_t getChannelIDByName(const String& channelName, const String& protocolName);
 ```
+
+**Sending many messages (flow control).** `outboundHandleMsg()` puts a non-publish message in the channel's queue, and a message added to a full queue (`outboundQueueMaxLen`, 20 by default) is dropped with a warning. The manager's loop passes a queued message to the transport only when the transport's ready-to-send callback says it can take one. So a sender of many messages - a file download, for example - sends the next when `outboundQueuedCount(channelID)` is 0 and `outboundCanAccept()` is true: it then goes at the rate the channel takes them, and nothing is dropped. A transport must report honestly when it can't take a message (its buffer or queue is full), not just whether it is connected.
+
+A message that is part of an exchange with its own acknowledgements and resends can be marked `msg.setAckedByProtocol(true)`. Protocol codecs copy the mark to the encoded message, and a transport that can send with or without a confirmation of each packet (BLE) then needn't have it confirmed.
 
 There are also bridge methods (`bridgeRegister`, `bridgeUnregister`, `bridgeHandleInboundMsg`, `bridgeHandleOutboundMsg`) — see [Bridges](#bridges) below.
 

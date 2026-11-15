@@ -44,7 +44,7 @@ The server responds with:
 
 | Field | Description |
 |-------|-------------|
-| `batchMsgSize` | Actual block size: the requested size limited to between 20 bytes and the channel's maximum outbound block size |
+| `batchMsgSize` | Block size: the requested size limited to between 20 bytes and the channel's maximum outbound block size. Later blocks can be smaller (see [Flow Control](#flow-control)), so a client places each block by its file position and takes any length |
 | `batchAckSize` | Actual batch ack size |
 | `streamID` | Non-zero session identifier for this transfer. The FILEBLOCK field can represent `1..255`; `0` is reserved internally as `FILE_STREAM_ID_ANY` and is not a valid data-block session ID. |
 | `fileLen` | Total file size in bytes |
@@ -175,13 +175,16 @@ The `crcAt` field provides seamless backward compatibility between old and new v
 
 ## Flow Control
 
-- **Block timing**: Minimum `MIN_TIME_BETWEEN_BLOCKS_MS` (100ms) between blocks
-- **Batch acknowledgement**: Server sends `batchAckSize` blocks then waits for a dfAck
-- **Ack timeout**: If no ack within `BLOCK_MSGS_TIMEOUT_MS` (3s), server retries from last acked position
+- **Blocks go as fast as the channel takes them** (RaftCore versions after 1.68.0). The next block is sent when the last has left the channel's outbound queue (`CommsCoreIF::outboundQueuedCount()` is 0) and the channel's transport is ready for another message (`outboundCanAccept()`), so the speed is the link's: with an ESP32-S3, about 190 kB/s over WiFi (with the [TCP settings](RaftWebServerSysMod#tcp-settings-for-sending) there; 125 kB/s with the ESP-IDF defaults), 300 kB/s over a USB serial console and 50 kB/s over BLE. Before, a block was sent every `MIN_TIME_BETWEEN_BLOCKS_MS` (100 ms) whatever the channel, which gave 50, 20 and 5 kB/s.
+- **The first block waits for the client's first dfAck**, or for `START_ACK_WAIT_MS` (200 ms) if none comes. A client should send a dfAck with `okto` 0 as soon as it is ready to receive (raftjs and raftpy do). A block sent straight after the reply to dfStart can reach a client before it has handled that reply, and clients ignore blocks for a download they haven't set up - the 3 s ack timeout then recovered it, with blocks of half the size
+- **Batch acknowledgement**: Server sends `batchAckSize` blocks then waits for a dfAck. The client should ack as soon as it has a batch (counted in blocks), and at least once a second
+- **Ack timeout**: If nothing is acknowledged for `BLOCK_MSGS_TIMEOUT_MS` (3s), server retries from last acked position
+- **Smaller blocks if nothing gets through**: at each ack timeout the block size is halved (down to `FILE_BLOCK_SIZE_FALLBACK_MIN`, 64 bytes), in case the channel offers blocks its transport can't deliver
+- **Sent without packet confirmations where the transport allows**: blocks are marked `CommsChannelMsg::setAckedByProtocol()` (the client's acks and the resends cover a loss), so BLE sends them as notifications rather than indications
 - **Max retries**: `MAX_BATCH_BLOCK_ACK_RETRIES` (10) before cancelling
 - **Heap throttling**: Blocks are paused when free internal heap drops below `HEAP_LOW_WATER_MARK_BYTES` (35KB)
 - **Overall timeout**: `DOWNLOAD_FAIL_TIMEOUT_MS` (2 hours) to accommodate slow BLE transfers
-- **Reads off the main loop**: each block is read on the [file system worker](FileSystem#the-file-system-worker), and the next block is read ahead while the current one is sent. While a read is in progress the block read returns `RAFT_BUSY` and the block is sent on a later pass, without waiting another `MIN_TIME_BETWEEN_BLOCKS_MS`.
+- **Reads off the main loop**: each block is read on the [file system worker](FileSystem#the-file-system-worker), and the next block is read ahead while the current one is sent. While a read is in progress the block read returns `RAFT_BUSY` and the block is sent on a later pass.
 - **Read errors**: a block that can't be read cancels the transfer (`dfCancel` with reason `readError`).
 
 ## Uploads (ufStart)

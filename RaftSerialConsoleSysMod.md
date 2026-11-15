@@ -35,6 +35,7 @@
 | `rxBuf` | `1024` on a UART, `4096` on USB-Serial-JTAG | Driver receive buffer size |
 | `uartRxBuf` | `1024` | UART driver receive buffer size when the console is on a UART and USB-Serial-JTAG is the secondary console (`rxBuf` is then USB-Serial-JTAG's) |
 | `txBuf` | `4096` | Driver transmit buffer size (on a UART console this also buffers log output - see Notes) |
+| `outBlockMax` | `5000` with PSRAM, `1200` without | Largest file block offered to a download on this channel. A block is held encoded (up to 4 times its size for the worst data) until the host has read it, so the limit is memory, not `txBuf` |
 | `crlfOnTx` | `true` | Send CRLF on tx line endings |
 | `protocol` | `"RICSerial"` | Protocol codec attached to the binary side |
 
@@ -47,6 +48,12 @@ Before RaftSysMods 1.26.0 SerialConsole read at most 100 bytes a loop, one at a 
 ## Sending protocol frames
 
 Outbound frames are OverAscii-encoded (at most 2 bytes per byte). The encoded frame is built on the stack when it fits in 1000 bytes, and in a heap (PSRAM where available) buffer when it is larger, so a large reply (e.g. a big `filesection`) can't overflow the stack.
+
+**On a USB-Serial-JTAG console a frame of any size is sent** (RaftSysMods versions after 1.32.0). What fits in the driver's transmit buffer is written at once, in pieces, and the rest from `loop()` as the host reads, as for [large text replies](#notes). While anything is waiting the channel reports that it isn't ready (`outboundCanAccept`), so the comms core holds later messages in the channel's queue and a file download sends its next block when the last has gone. If a frame is waiting and the host reads nothing for 2 s, what is waiting is dropped.
+
+Before, the frame was written in one piece with a 1 ms wait. The driver takes a write whole or not at all, so a frame over `txBuf` bytes once encoded (4096 by default), or larger than the room in the buffer at the time, was lost without the sender knowing: any reply over about 4 KB, and download blocks over about 2.5 KB of random data (900 bytes of the worst data: HDLC then OverAscii can make a byte four), though the channel offered 5000-byte blocks.
+
+On a UART console frames are written with `uart_write_bytes`, which waits for room: nothing is lost, but the main loop waits while a large frame is sent.
 
 ## REST endpoints exposed
 

@@ -111,6 +111,8 @@ The Raft command-response service has three characteristics:
 - **Indicate** (`sendUseInd: 1`, the default for responses) — every message is acknowledged at the BLE link layer; only **one** indication is in flight at a time (500 ms timeout, `outMsgsInFlightMs`). Reliable but rate-limited by the connection interval.
 - **Notify** (`pubUseInd: 0`, the default for publishes) — fire-and-forget; multiple notifications can leave per connection event so achievable throughput is much higher, at the cost of central-side ordering/loss handling. Notifications are spaced at least `minMsBetweenSends` (default 5 ms) apart.
 
+- **File blocks of a download** are sent as notifications even though they are not publishes (RaftSysMods versions after 1.32.0; `bulkUseInd: 1` for indications): the download protocol acks and resends them itself ([`CommsChannelMsg::isAckedByProtocol()`](CommsChannels)). On an ESP32-S3 with a Windows central a download ran at 53 kB/s with notifications and 20 kB/s with indications. They stay in the command queue, so their order with replies is kept.
+
 `bleconfig/cmdUseInd=0/pubUseInd=1` (either or both, separated by `/` rather than `&`) changes these at runtime.
 
 ### Standard services

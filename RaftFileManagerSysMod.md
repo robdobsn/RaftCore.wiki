@@ -87,7 +87,7 @@ A request for a file that doesn't exist (`fileread`, `filesection`, `filehash`) 
 | `total` | Length of the whole file |
 | `data` | The section, base64 encoded (no line breaks) |
 
-There's no limit on `len`: the reply is about 4/3 × `len` plus about 100 bytes, so choose `len` to suit the link (e.g. small sections over BLE).
+At most 32,768 bytes are read (`FILE_SECTION_MAX_LEN`, RaftSysMods versions after 1.32.0): a request for more gets that many, and the reply's `len` says how many, so ask again from `start + len` for the rest. The reply is one message of about 4/3 × `len` plus about 100 bytes (44 kB at most), so choose `len` to suit the link (e.g. small sections over BLE). Before, a reply of more than 65,535 characters (the most a `String` holds) arrived as `"}` alone; a reply that can't be built now gets `"error":"nomem"`.
 
 ### filehash
 

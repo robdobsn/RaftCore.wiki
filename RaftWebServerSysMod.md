@@ -81,6 +81,31 @@ CONFIG_LWIP_TCP_ACCEPTMBOX_SIZE=16
 CONFIG_LWIP_MAX_ACTIVE_TCP=32
 ```
 
+### TCP settings for sending
+
+With the ESP-IDF defaults, anything sent over WiFi (a file download, a large reply, a stream) pauses for 1.0-1.5 s whenever a segment is lost on the way to the client. Two settings in the app's `sdkconfig.defaults` shorten that:
+
+```
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=11520
+CONFIG_LWIP_TCP_TMR_INTERVAL=50
+```
+
+- **`LWIP_TCP_SND_BUF_DEFAULT`** (default 5760, four segments): with so few segments in flight a lost one is rarely followed by the three duplicate ACKs that make lwIP resend it at once (fast retransmit), so it waits for the retransmission timer. Eight segments allow that, and are faster without loss too. Each connection can hold this much unsent data (PSRAM first with `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`).
+- **`LWIP_TCP_TMR_INTERVAL`** (default 250 ms): lwIP's retransmission time-out is counted in slow-timer ticks (twice this interval) and doesn't fall below three, whatever the round-trip time: 1.0-1.5 s by default, 0.2-0.3 s with 50 ms. That is the wait when a fast retransmit isn't possible (e.g. the last segment of a burst is the one lost). `CONFIG_LWIP_TCP_RTO_TIME` only sets the starting value.
+
+Measured on an ESP32-S3 (2026-11-15, 30 downloads of 400 kB over a WebSocket for each, with 0.5% of the frames given to the WiFi driver dropped):
+
+| Send buffer | Timer interval | Pauses over 0.2 s | Length of most pauses | Median speed |
+|---|---|---|---|---|
+| 5760 | 250 ms | 59 | 1.1-1.6 s | 78 kB/s |
+| 5760 | 100 ms | 56 | 0.45-0.85 s | 100 kB/s |
+| 11520 | 250 ms | 19 | 1.05-1.2 s | 172 kB/s |
+| 11520 | 100 ms | 12 | 0.5-1.05 s | 191 kB/s |
+| 23040 | 100 ms | 21 | 0.5-1.05 s | 219 kB/s |
+| 11520 | 50 ms | 23 | 0.3-0.6 s | 177 kB/s |
+
+Without the dropped frames, 11520 and 50 ms gave a median of 190-200 kB/s (125 kB/s with the defaults), and when the link was losing packets of its own accord the pauses were 0.2-0.6 s.
+
 In RaftWebServer versions after 1.16.1:
 
 - **Startup warning:** a warning is logged if `numConnSlots` plus the sockets other things typically need exceeds `CONFIG_LWIP_MAX_SOCKETS`.
@@ -110,8 +135,8 @@ Each connection slot is registered with `CommsChannelManager` as a channel named
 ### WebSocket behaviour
 
 - **Receiving:** fragmented messages (a first frame and continuation frames) are put back together, each fragment unmasked with its own mask key, and a ping or pong between fragments doesn't disturb them. A message longer than `pktMaxBytes` is dropped (only its own frames are skipped), and so is one whose receive buffer can't be grown with an 8 KB margin left (`SpiramAwareAllocator::max_allocatable()`). A frame whose header gives a length over `pktMaxBytes` closes the link with status 1009 (message too big). Receive buffers use PSRAM where available and grow geometrically.
-- **Sending:** each frame is written once - the header, then the data, appended to reserved space - with no zero-filled buffer. Sends happen on the main task (the channel callbacks must only be called from it). By default (`WEBSOCKET_SEND_USE_TX_QUEUE` not defined) a frame is sent at once; data the socket can't take now is held in the connection's send buffer (up to `sendMax`) and sent as the socket drains.
-- **Back-pressure:** before a publish is sent on a WebSocket channel the web server checks the connection can send now (`canSendBufferOnChannel()`: no unsent data held, and the socket writable), so high-rate publishers drop messages rather than overflow the send buffer and close the connection. Other messages only check that the channel is connected. See RaftCore `devdocs/websocket-backpressure-analysis.md`.
+- **Sending:** each frame is written once - the header, then the data, appended to reserved space - with no zero-filled buffer. Sends happen on the main task (the channel callbacks must only be called from it). By default (`WEBSOCKET_SEND_USE_TX_QUEUE` not defined) a frame is sent at once; data the socket can't take now is held in the connection's send buffer and sent as the socket drains. `sendMax` limits what can be added to data already held; with nothing held, a message of any size is accepted (RaftWebServer versions after 1.19.0). Before, a single message that left more than `sendMax` (20,000 bytes) unsent failed, which closes a WebSocket: a reply of more than about 26 kB closed the connection every time it was asked for (the client reconnected, without the reply).
+- **Back-pressure:** before a publish is sent on a WebSocket channel the web server checks the connection can send now (`canSendBufferOnChannel()`: no unsent data held, and the socket writable), so high-rate publishers drop messages rather than overflow the send buffer and close the connection. Other messages are checked in the same way (RaftWebServer versions after 1.19.0; before, only that the channel was connected): they wait in the channel's outbound queue until the connection is ready, so a burst (e.g. a file download's blocks) goes at the rate the connection takes it. See RaftCore `devdocs/websocket-backpressure-analysis.md`.
 
 ## REST endpoints exposed
 
