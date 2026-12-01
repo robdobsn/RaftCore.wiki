@@ -56,7 +56,7 @@ Don't edit the record. Set it for the type in the SysType's DeviceManager `typeS
 }
 ```
 
-Settings: `intervalUs`, `numSamples`, `busHz`, `busHzSlots`, `sampleRateHz`, `scanPriority`. See [DeviceManager Settings: typeSettings](DeviceManagerSettings#typesettings).
+Settings: `intervalUs`, `numSamples`, `busHz`, `busHzSlots`, `sampleRateHz`, `scanPriority`, `identSlots` (the slots the type is identified on, for a chip at a known place on the board). See [DeviceManager Settings: typeSettings](DeviceManagerSettings#typesettings).
 
 ## Add device types to a device without rebuilding the firmware
 

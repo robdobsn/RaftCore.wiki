@@ -38,12 +38,13 @@ A record that would exceed either limit is not added: a static device whose reco
 
 ## `typeSettings`
 
-Settings for device types that are choices for the board or product rather than properties of the device: the poll bus speed and the multiplexer slots it applies to, the poll interval, the samples kept, the sample rate and the scan priority. The device type record stays the same for every board.
+Settings for device types that are choices for the board or product rather than properties of the device: the poll bus speed and the multiplexer slots it applies to, the poll interval, the samples kept, the sample rate, the scan priority and the slots the type is identified on. The device type record stays the same for every board.
 
 ```json
 "typeSettings": {
     "LSM6DS3": { "busHz": 400000, "busHzSlots": "1,2,3,4,7" },
-    "VL6180": { "intervalUs": 50000, "scanPriority": "low" }
+    "VL6180": { "intervalUs": 50000, "scanPriority": "low" },
+    "BQ27Z746": { "identSlots": "7" }
 }
 ```
 
@@ -55,12 +56,23 @@ Settings for device types that are choices for the board or product rather than 
 | `busHzSlots` | The multiplexer slots `busHz` applies to, as `"1,2,3"` or `[1, 2, 3]` (empty for all) |
 | `sampleRateHz` | Sample rate, through the record's `_conf.rate` action (see [Device Type Record Format](DeviceTypeRecordFormat)) |
 | `scanPriority` | `high`, `medium`, `low` or `none`, in place of the record's `scanPriority` (the scanner's priority lists). `low` and `none` both put the address in the last list |
+| `identSlots` | The slots the type is identified on, as `"7"`, `"1,2"` or `[0, 7]`; slot 0 is the main bus (devices not behind a multiplexer) - unlike `busHzSlots`, where `0` means every slot. Leave it out for every slot. See below |
 
 - The first five are the settings [`devman/devconfig`](DeviceManagerRESTAPI#5-devmandevconfig) takes. They are applied when a device of the type is identified (and again when it is re-identified or re-initialised). A device's own settings - [saved](#saved-device-settings) or set with `devconfig` while running - override them.
 - Each level overrides the one before: the record's defaults; `typeSettings`; the device's saved settings; `devconfig` while running.
 - Settings apply just after identification, so the first polls may run with the record's defaults. Initialisation runs at the bus's default speed.
 - Unknown setting names and invalid values are logged at startup and ignored. A key that isn't a device type in the build is logged at the information level. Names starting with `_` (e.g. `"_notes"`) are ignored.
 - The poll bus speed is set only here (or with `devconfig`). Records no longer take `pollInfo.busHz` or `busHzSlots`, and the build warns if one does.
+
+### `identSlots`: a chip at a known place on the board
+
+For a chip fitted on the board at a known multiplexer slot - a fuel gauge, an on-board sensor - `identSlots` stops its record being used anywhere else. On every other slot the record isn't there:
+
+- Its detection isn't tried, so a device at the same address on another slot (a plug-in module, say) is never sent its detection commands. This matters for a record whose detection writes to the device.
+- It doesn't reserve the address there, so re-addressable devices may be given that address on the other slots ([`devman/reserved`](DeviceManagerRESTAPI) still lists every address a record uses on any slot).
+- A record with policy `disabledClaim` claims its address only on its slots, so an identification hook is still run at that address on the other slots.
+
+The record itself is unchanged, so another board, or a SysType that selects the record without `identSlots`, identifies the chip on every slot. It applies to records from a device type file as well. Code can set it with `deviceTypeRecords.setIdentSlots()` and use the lookups that take a slot (`getIdentCandidates(addr, slotNum)`, `isAddrReserved(addr, slotNum)`, `isAddrHookBlocked(addr, slotNum)`, `getDeviceTypeIdxsForAddr(addr, slotNum)`). (RaftCore versions after 1.69.0, RaftI2C versions after 1.26.0; RaftCore PR #63, RaftI2C PR #19)
 
 ## `typePolicy`
 

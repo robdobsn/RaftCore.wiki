@@ -282,7 +282,10 @@ address does not indicate their type — the handler probes the device instead.
 
 Note that this means the handler also runs for an address whose records exist but whose detection
 didn't match, so it should only send probes that are safe for any device. It isn't run after a bus
-error during detection, or at an address claimed by a record with policy `disabledClaim`.
+error during detection, or at an address claimed by a record with policy `disabledClaim` (on that record's
+slots, if [`identSlots`](DeviceManagerSettings#identslots-a-chip-at-a-known-place-on-the-board) limits it).
+Records are tried at an address only on the slots their type is identified on (`identSlots`; every slot
+unless set).
 
 | Verdict | Meaning |
 |---------|---------|
